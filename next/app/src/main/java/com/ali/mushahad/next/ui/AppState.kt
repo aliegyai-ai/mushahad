@@ -1,0 +1,37 @@
+package com.ali.mushahad.next.ui
+
+import androidx.compose.runtime.mutableStateOf
+import com.ali.mushahad.next.data.FeedEntry
+import com.ali.mushahad.next.data.Vid
+
+enum class Tab { HOME, SHORTS, SUBS, YOU }
+
+/** UI navigation state, kept in one place so screens survive tab switches. */
+object AppState {
+    val tab = mutableStateOf(Tab.HOME)
+    val searchOpen = mutableStateOf(false)
+
+    /** Watch page: open (full) or collapsed into the mini player. */
+    val watchOpen = mutableStateOf(false)
+
+    /** Shorts player list and where to start. */
+    val shortsList = mutableStateOf<List<Vid>>(emptyList())
+    val shortsStart = mutableStateOf(0)
+
+    /** ⋮ menu target. */
+    val sheetFor = mutableStateOf<Vid?>(null)
+
+    /** Home page cache. */
+    val homeEntries = mutableStateOf<List<FeedEntry>>(emptyList())
+    val homeShorts = mutableStateOf<List<Vid>>(emptyList())
+    val homeLoading = mutableStateOf(false)
+    val homeLoaded = mutableStateOf(false)
+
+    fun openShorts(list: List<Vid>, start: Int) {
+        shortsList.value = list
+        shortsStart.value = start
+        tab.value = Tab.SHORTS
+        watchOpen.value = false
+        searchOpen.value = false
+    }
+}

@@ -1,0 +1,275 @@
+package com.ali.mushahad.next.data
+
+import android.content.Context
+import android.database.sqlite.SQLiteDatabase
+import android.net.Uri
+import android.util.Log
+import java.io.File
+import java.util.zip.ZipInputStream
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import org.json.JSONObject
+import org.schabi.newpipe.extractor.ServiceList
+import org.schabi.newpipe.extractor.channel.ChannelInfoItem
+import org.schabi.newpipe.extractor.channel.tabs.ChannelTabInfo
+import org.schabi.newpipe.extractor.channel.tabs.ChannelTabs
+import org.schabi.newpipe.extractor.comments.CommentsInfo
+import org.schabi.newpipe.extractor.comments.CommentsInfoItem
+import org.schabi.newpipe.extractor.search.SearchInfo
+import org.schabi.newpipe.extractor.stream.StreamInfo
+import org.schabi.newpipe.extractor.stream.StreamInfoItem
+
+/** Talks to YouTube through NewPipeExtractor. Everything here runs off the main thread. */
+object Repo {
+    private const val TAG = "Repo"
+    private val yt = ServiceList.YouTube
+    private val streamCache = HashMap<String, StreamInfo>()
+
+    suspend fun streamInfo(url: String): StreamInfo = withContext(Dispatchers.IO) {
+        synchronized(streamCache) { streamCache[url] }?.let { return@withContext it }
+        val info = StreamInfo.getInfo(yt, url)
+        synchronized(streamCache) {
+            if (streamCache.size > 40) streamCache.clear()
+            streamCache[url] = info
+        }
+        info
+    }
+
+    data class Comment(val author: String, val text: String, val likes: Int, val avatar: String)
+    data class Comments(val count: Int, val items: List<Comment>)
+
+    suspend fun comments(url: String): Comments = withContext(Dispatchers.IO) {
+        val info = CommentsInfo.getInfo(yt, url)
+        Comments(
+            info.commentsCount,
+            info.relatedItems.filterIsInstance<CommentsInfoItem>().take(20).map {
+                Comment(it.uploaderName ?: "", it.commentText?.content?.let(::stripHtml) ?: "", it.likeCount, Vid.smallest(it.uploaderAvatars))
+            }
+        )
+    }
+
+    data class SearchResult(val videos: List<Vid>, val channels: List<Channel>)
+
+    suspend fun search(query: String): SearchResult = withContext(Dispatchers.IO) {
+        val handler = yt.searchQHFactory.fromQuery(query, emptyList(), "")
+        val items = SearchInfo.getInfo(yt, handler).relatedItems
+        SearchResult(
+            items.filterIsInstance<StreamInfoItem>().map { Vid.from(it) },
+            items.filterIsInstance<ChannelInfoItem>().map { Channel.from(it) }
+        )
+    }
+
+    suspend fun channelVideos(channel: Channel): List<Vid> = withContext(Dispatchers.IO) {
+        val id = yt.channelLHFactory.getId(channel.url)
+        val handler = yt.channelTabLHFactory.fromQuery(id, listOf(ChannelTabs.VIDEOS), "")
+        ChannelTabInfo.getInfo(yt, handler).relatedItems.filterIsInstance<StreamInfoItem>()
+            .map { Vid.from(it, channel.name, channel.url) }
+    }
+
+    // ------------------------------------------------------------------------------------
+    // Home feed
+    // ------------------------------------------------------------------------------------
+
+    data class Home(val entries: List<FeedEntry>, val shorts: List<Vid>)
+
+    suspend fun home(): Home = withContext(Dispatchers.IO) {
+        coroutineScope {
+            val gate = Semaphore(5)
+            val subs = Store.subscriptions.toList().shuffled().take(30)
+            val history = Store.history.toList()
+            val watched = history.map { it.url }.toHashSet()
+
+            val subsVideos = subs.map { ch ->
+                async { gate.withPermit { safe(emptyList()) { latestFromChannel(ch) } } }
+            }
+            val related = history.filter { !it.isShort }.take(6).map { v ->
+                async {
+                    gate.withPermit {
+                        safe(emptyList()) {
+                            streamInfo(v.url).relatedItems.filterIsInstance<StreamInfoItem>()
+                                .map { Vid.from(it) }.filter { !it.isShort && !it.isLive }.take(8)
+                        }
+                    }
+                }
+            }
+            val shortsFromSubs = subs.take(12).map { ch ->
+                async { gate.withPermit { safe(emptyList()) { shortsFromChannel(ch) } } }
+            }
+            val trending = async { safe(emptyList()) { trending() } }
+            val shortsSearch = async { safe(emptyList()) { searchShorts() } }
+
+            val subsList = subsVideos.awaitAll().flatten().filter { !it.isShort }
+            val relatedList = interleave(related.awaitAll())
+            val trendingList = trending.await()
+            val shortsList = (interleave(shortsFromSubs.awaitAll()) + shortsSearch.await())
+                .distinctBy { it.url }.filter { it.url !in watched }
+
+            // mix videos: related, subscription, related, subscription, trending ...
+            val seen = HashSet<String>(watched)
+            val iters = mapOf('r' to relatedList.iterator(), 's' to subsList.iterator(), 't' to trendingList.iterator())
+            val videos = ArrayList<Vid>()
+            var progress = true
+            while (progress && videos.size < 80) {
+                progress = false
+                for (k in "rsrst") {
+                    val it = iters.getValue(k)
+                    while (it.hasNext()) {
+                        val v = it.next()
+                        if (seen.add(v.url)) { videos.add(v); progress = true; break }
+                    }
+                }
+            }
+
+            // put a grid of 4 Shorts after the first video and then after every 4 videos
+            val entries = ArrayList<FeedEntry>()
+            var shortIndex = 0
+            videos.forEachIndexed { i, v ->
+                entries.add(FeedEntry.Video(v))
+                val slot = i == 0 || (i > 0 && (i - 0) % 4 == 0)
+                if (slot && shortIndex + 4 <= shortsList.size) {
+                    entries.add(FeedEntry.Shorts(shortsList.subList(shortIndex, shortIndex + 4)))
+                    shortIndex += 4
+                }
+            }
+            Home(entries, shortsList)
+        }
+    }
+
+    suspend fun subscriptionsFeed(): List<Vid> = withContext(Dispatchers.IO) {
+        coroutineScope {
+            val gate = Semaphore(5)
+            Store.subscriptions.toList().take(60).map { ch ->
+                async { gate.withPermit { safe(emptyList()) { latestFromChannel(ch) } } }
+            }.awaitAll().flatten().filter { !it.isShort }
+        }
+    }
+
+    private fun latestFromChannel(ch: Channel): List<Vid> {
+        val extractor = yt.getFeedExtractor(ch.url) ?: return emptyList()
+        extractor.fetchPage()
+        return extractor.initialPage.items.filterIsInstance<StreamInfoItem>()
+            .take(4).map { Vid.from(it, ch.name, ch.url).copy(avatar = ch.avatar) }
+    }
+
+    private fun shortsFromChannel(ch: Channel): List<Vid> {
+        val id = yt.channelLHFactory.getId(ch.url)
+        val handler = yt.channelTabLHFactory.fromQuery(id, listOf(ChannelTabs.SHORTS), "")
+        return ChannelTabInfo.getInfo(yt, handler).relatedItems.filterIsInstance<StreamInfoItem>()
+            .take(4).map { Vid.from(it, ch.name, ch.url).copy(isShort = true, avatar = ch.avatar) }
+    }
+
+    private fun searchShorts(): List<Vid> {
+        val handler = yt.searchQHFactory.fromQuery("#shorts", listOf("videos"), "")
+        return SearchInfo.getInfo(yt, handler).relatedItems.filterIsInstance<StreamInfoItem>()
+            .filter { it.isShortFormContent || it.duration in 1..60 }
+            .map { Vid.from(it).copy(isShort = true) }
+    }
+
+    private fun trending(): List<Vid> = interleave(
+        listOf("trending_music", "trending_podcasts_episodes", "trending_gaming").map { id ->
+            safeBlocking(emptyList()) {
+                val ex = yt.kioskList.getExtractorById(id, null)
+                ex.fetchPage()
+                ex.initialPage.items.filterIsInstance<StreamInfoItem>()
+                    .map { Vid.from(it) }.filter { !it.isShort }.take(6)
+            }
+        }
+    )
+
+    private fun <T> interleave(lists: List<List<T>>): List<T> {
+        val out = ArrayList<T>()
+        var i = 0
+        while (true) {
+            var any = false
+            lists.forEach { if (i < it.size) { out.add(it[i]); any = true } }
+            if (!any) break
+            i++
+        }
+        return out
+    }
+
+    private suspend fun <T> safe(fallback: T, block: suspend () -> T): T = try {
+        withTimeoutOrNull(25_000) { block() } ?: fallback
+    } catch (e: Exception) {
+        Log.w(TAG, "request failed: ${e.message}")
+        fallback
+    }
+
+    private fun <T> safeBlocking(fallback: T, block: () -> T): T = try {
+        block()
+    } catch (e: Exception) {
+        Log.w(TAG, "request failed: ${e.message}")
+        fallback
+    }
+
+    // ------------------------------------------------------------------------------------
+    // Import from the old app (NewPipe backup .zip or subscriptions .json)
+    // ------------------------------------------------------------------------------------
+
+    data class ImportResult(val subscriptions: Int, val history: Int)
+
+    suspend fun importFile(context: Context, uri: Uri): ImportResult = withContext(Dispatchers.IO) {
+        val bytes = context.contentResolver.openInputStream(uri)!!.use { it.readBytes() }
+        if (bytes.size > 1 && bytes[0] == 'P'.code.toByte() && bytes[1] == 'K'.code.toByte()) {
+            importBackupZip(context, bytes)
+        } else {
+            val json = JSONObject(String(bytes))
+            val arr = json.getJSONArray("subscriptions")
+            val channels = (0 until arr.length()).map { arr.getJSONObject(it) }
+                .filter { it.optInt("service_id", 0) == 0 }
+                .map { Channel(it.optString("url"), it.optString("name"), "") }
+            ImportResult(Store.addSubscriptions(channels), 0)
+        }
+    }
+
+    private fun importBackupZip(context: Context, bytes: ByteArray): ImportResult {
+        val dbFile = File(context.cacheDir, "import.db")
+        ZipInputStream(bytes.inputStream()).use { zip ->
+            var entry = zip.nextEntry
+            while (entry != null) {
+                if (entry.name.endsWith("newpipe.db")) {
+                    dbFile.outputStream().use { zip.copyTo(it) }
+                }
+                entry = zip.nextEntry
+            }
+        }
+        if (!dbFile.exists()) return ImportResult(0, 0)
+        val db = SQLiteDatabase.openDatabase(dbFile.path, null, SQLiteDatabase.OPEN_READONLY)
+        val channels = ArrayList<Channel>()
+        val vids = ArrayList<Vid>()
+        try {
+            db.rawQuery("SELECT url, name, avatar_url FROM subscriptions WHERE service_id = 0", null).use { c ->
+                while (c.moveToNext()) channels.add(Channel(c.getString(0) ?: "", c.getString(1) ?: "", c.getString(2) ?: ""))
+            }
+            db.rawQuery(
+                "SELECT s.url, s.title, s.uploader, s.uploader_url, s.thumbnail_url, s.duration, " +
+                    "MAX(h.access_date) AS last FROM stream_history h JOIN streams s ON s.uid = h.stream_id " +
+                    "WHERE s.service_id = 0 GROUP BY s.uid ORDER BY last DESC LIMIT 300",
+                null
+            ).use { c ->
+                while (c.moveToNext()) {
+                    vids.add(
+                        Vid(
+                            c.getString(0) ?: "", c.getString(1) ?: "", c.getString(2) ?: "",
+                            c.getString(3) ?: "", c.getString(4) ?: "", "", c.getLong(5), -1, "",
+                            isShort = false, isLive = false
+                        )
+                    )
+                }
+            }
+        } finally {
+            db.close()
+            dbFile.delete()
+        }
+        return ImportResult(Store.addSubscriptions(channels), Store.importHistory(vids))
+    }
+
+    private fun stripHtml(s: String) = s.replace(Regex("<br\\s*/?>"), "\n").replace(Regex("<[^>]+>"), "")
+        .replace("&amp;", "&").replace("&quot;", "\"").replace("&#39;", "'").replace("&lt;", "<").replace("&gt;", ">")
+}

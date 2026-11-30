@@ -1,0 +1,101 @@
+package com.ali.mushahad.next.ui
+
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.PathParser
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.ali.mushahad.next.R
+
+/** The glass look chosen by Ali. */
+object G {
+    val bg = Color(0xFF0A0F0D)
+    val surface = Color(0x0EFFFFFF)
+    val surface2 = Color(0x17FFFFFF)
+    val line = Color(0x12FFFFFF)
+    val text = Color(0xFFF2F7F4)
+    val text2 = Color(0xFFDDE6E1)
+    val muted = Color(0xFF9CAAA3)
+    val accent = Color(0xFF7CF0B0)
+    val accentInk = Color(0xFF06140C)
+    val accentSoft = Color(0x267CF0B0)
+    val bar = Color(0xD90A0F0D)
+
+    val font = FontFamily(
+        Font(R.font.readex_regular, FontWeight.Normal),
+        Font(R.font.readex_semibold, FontWeight.SemiBold),
+        Font(R.font.readex_bold, FontWeight.Bold)
+    )
+
+    fun t(size: Int, weight: FontWeight = FontWeight.Normal, color: Color = text, line: Float = 1.45f) =
+        TextStyle(fontFamily = font, fontSize = size.sp, fontWeight = weight, color = color, lineHeight = (size * line).sp)
+}
+
+@Composable
+fun MushahadTheme(content: @Composable () -> Unit) {
+    MaterialTheme(
+        colorScheme = darkColorScheme(
+            primary = G.accent, onPrimary = G.accentInk, background = G.bg, surface = G.bg,
+            onBackground = G.text, onSurface = G.text
+        ),
+        content = content
+    )
+}
+
+/** Line icons drawn from the same paths as the approved design. */
+object Ic {
+    private val cache = HashMap<String, ImageVector>()
+
+    fun of(path: String, filled: Boolean = false, stroke: Float = 1.9f): ImageVector =
+        cache.getOrPut(path + filled + stroke) {
+            ImageVector.Builder(defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f)
+                .addPath(
+                    pathData = PathParser().parsePathString(path).toNodes(),
+                    fill = if (filled) SolidColor(Color.White) else null,
+                    stroke = if (filled) null else SolidColor(Color.White),
+                    strokeLineWidth = stroke,
+                    strokeLineCap = StrokeCap.Round,
+                    strokeLineJoin = StrokeJoin.Round
+                ).build()
+        }
+
+    const val HOME = "M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"
+    const val SHORTS = "M8 2h8a3 3 0 0 1 3 3v14a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3V5a3 3 0 0 1 3-3zM10 9v6l5-3z"
+    const val SUBS = "M4 7h16v12H4zM7 4h10M10 10.5v5l4-2.5z"
+    const val YOU = "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"
+    const val SEARCH = "M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-4-4"
+    const val BELL = "M6 16v-5a6 6 0 0 1 12 0v5l2 2H4zM10 21h4"
+    const val LIKE = "M7 10v11H3V10zM7 10l4-8c1.7 0 3 1.3 3 3v4h5.5a2 2 0 0 1 2 2.3l-1.4 8A2 2 0 0 1 18.1 21H7"
+    const val DISLIKE = "M17 14V3h4v11zM17 14l-4 8c-1.7 0-3-1.3-3-3v-4H4.5a2 2 0 0 1-2-2.3l1.4-8A2 2 0 0 1 5.9 3H17"
+    const val COMMENT = "M4 5h16v11H9l-5 4z"
+    const val SAVE = "M6 3h12v18l-6-4-6 4z"
+    const val SHARE = "M14 5l7 7-7 7M21 12H9a6 6 0 0 0-6 6"
+    const val DOWNLOAD = "M12 4v11M7 10l5 5 5-5M5 20h14"
+    const val MUSIC_OFF = "M9 18V5l11-2v13M6 21a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM3 3l18 18"
+    const val HISTORY = "M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5M12 7v5l3 3"
+    const val PLAYLIST = "M4 6h12M4 12h12M4 18h7M17 14v6l5-3z"
+    const val HEADPHONES = "M3 18v-6a9 9 0 0 1 18 0v6M3 18a2 2 0 0 0 2 2h1v-6H3zM21 18a2 2 0 0 1-2 2h-1v-6h3z"
+    const val POPUP = "M3 5h18v14H3zM12 12h7v5h-7z"
+    const val MORE_H = "M5 12h.01M12 12h.01M19 12h.01"
+    const val MORE_V = "M12 5v.01M12 12v.01M12 19v.01"
+    const val CHEV_DOWN = "M6 9l6 6 6-6"
+    const val CLOSE = "M6 6l12 12M18 6L6 18"
+    const val BACK = "M9 6l6 6-6 6"
+    const val MUTED = "M11 5L6 9H2v6h4l5 4zM23 9l-6 6M17 9l6 6"
+    const val SOUND = "M11 5L6 9H2v6h4l5 4zM15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"
+    const val IMPORT = "M12 3v12M7 10l5 5 5-5M4 21h16"
+    const val SETTINGS = "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"
+    const val NOT_INTERESTED = "M5 5l14 14M19 5L5 19"
+    const val PLAY = "M7 4l13 8-13 8z"
+    const val PAUSE = "M7 5h4v14H7zM13 5h4v14h-4z"
+}

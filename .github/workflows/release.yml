@@ -5,6 +5,9 @@ name: Build and release مُشاهَد
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - "next/**"
+      - ".github/workflows/next.yml"
   workflow_dispatch:
 
 permissions:

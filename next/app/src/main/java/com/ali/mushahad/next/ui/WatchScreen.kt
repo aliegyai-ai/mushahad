@@ -1,0 +1,225 @@
+package com.ali.mushahad.next.ui
+
+import android.content.Intent
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.ali.mushahad.next.data.Channel
+import com.ali.mushahad.next.data.Repo
+import com.ali.mushahad.next.data.Store
+import com.ali.mushahad.next.data.Vid
+import com.ali.mushahad.next.player.Players
+import org.schabi.newpipe.extractor.stream.StreamInfo
+import org.schabi.newpipe.extractor.stream.StreamInfoItem
+
+@Composable
+fun WatchScreen(landscape: Boolean) {
+    val vid = Players.nowPlaying.value ?: return
+    val context = LocalContext.current
+    val player = remember { Players.main(context) }
+    var info by remember(vid.url) { mutableStateOf<StreamInfo?>(null) }
+    var error by remember(vid.url) { mutableStateOf<String?>(null) }
+    var comments by remember(vid.url) { mutableStateOf<Repo.Comments?>(null) }
+    var showAllComments by remember(vid.url) { mutableStateOf(false) }
+    var showDescription by remember(vid.url) { mutableStateOf(false) }
+
+    LaunchedEffect(vid.url) {
+        try {
+            val loaded = Repo.streamInfo(vid.url)
+            info = loaded
+            val full = Vid.from(loaded).copy(thumb = vid.thumb.ifBlank { Vid.best(loaded.thumbnails) })
+            if (Players.loadedUrl != vid.url || player.playbackState == androidx.media3.common.Player.STATE_IDLE) {
+                Players.playMain(context, full, loaded)
+            }
+            Store.addHistory(full)
+        } catch (e: Exception) {
+            error = e.message ?: "خطأ"
+        }
+        try { comments = Repo.comments(vid.url) } catch (_: Exception) { }
+    }
+
+    Box(Modifier.fillMaxSize().background(G.bg).swallowTouches()) {
+        if (landscape) {
+            PlayerSurface(player, Modifier.fillMaxSize(), controls = true)
+            return@Box
+        }
+        Column(Modifier.fillMaxSize()) {
+            // pinned player: always a 16:9 box at the top, the page scrolls under it
+            Box(Modifier.statusBarsPadding().fillMaxWidth().aspectRatio(16f / 9f).background(Color.Black)) {
+                Img(vid.thumb, Modifier.fillMaxSize())
+                PlayerSurface(player, Modifier.fillMaxSize(), controls = true)
+                IconBtn(Ic.CHEV_DOWN, "تصغير", Color.White, 44.dp, 24.dp) { AppState.watchOpen.value = false }
+                if (info == null && error == null) {
+                    CircularProgressIndicator(color = G.accent, modifier = Modifier.align(Alignment.Center).size(40.dp))
+                }
+            }
+            LazyColumn(contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                item {
+                    Text(vid.title, style = G.t(17, FontWeight.SemiBold, line = 1.5f))
+                    Spacer(Modifier.height(4.dp))
+                    val i = info
+                    Text(
+                        listOf(metaLine(i?.viewCount ?: vid.views, i?.textualUploadDate ?: vid.whenText), "...المزيد").joinToString(" · "),
+                        style = G.t(12, color = G.muted),
+                        modifier = Modifier.clickable { showDescription = !showDescription }
+                    )
+                    if (showDescription && i != null) {
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            i.description?.content?.replace(Regex("<br\\s*/?>"), "\n")?.replace(Regex("<[^>]+>"), "") ?: "",
+                            style = G.t(13, color = G.text2),
+                            modifier = Modifier.clip(RoundedCornerShape(14.dp)).background(G.surface).padding(12.dp)
+                        )
+                    }
+                    if (error != null) {
+                        Spacer(Modifier.height(8.dp))
+                        Text("معرفناش نشغّل الفيديو ده: $error", style = G.t(13, color = Color(0xFFFF9C9C)))
+                    }
+                }
+                item { ChannelRow(vid, info) }
+                item { ActionPills(vid, info) }
+                item {
+                    val c = comments
+                    Column(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(G.surface)
+                            .clickable { showAllComments = !showAllComments }.padding(12.dp)
+                    ) {
+                        Text(
+                            "التعليقات" + (if (c != null && c.count > 0) "  " + fmtCount(c.count.toLong()) else ""),
+                            style = G.t(14, FontWeight.SemiBold)
+                        )
+                        val shown = when {
+                            c == null -> emptyList()
+                            showAllComments -> c.items
+                            else -> c.items.take(1)
+                        }
+                        if (c == null) Text("بنحمّل التعليقات…", style = G.t(12, color = G.muted))
+                        shown.forEach { cm ->
+                            Spacer(Modifier.height(8.dp))
+                            Row {
+                                Avatar(cm.avatar, cm.author, 26.dp)
+                                Column(Modifier.padding(start = 8.dp)) {
+                                    Text(cm.author, style = G.t(11, color = G.muted))
+                                    Text(cm.text, style = G.t(13, color = G.text2), maxLines = if (showAllComments) 20 else 2, overflow = TextOverflow.Ellipsis)
+                                }
+                            }
+                        }
+                    }
+                }
+                item { Text("التالي", style = G.t(15, FontWeight.Bold)) }
+                val related = info?.relatedItems?.filterIsInstance<StreamInfoItem>()?.map { Vid.from(it) } ?: emptyList()
+                items(related, key = { "r:" + it.url }) { r -> RelatedRow(r) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ChannelRow(vid: Vid, info: StreamInfo?) {
+    val channelUrl = info?.uploaderUrl ?: vid.channelUrl
+    val subscribed = Store.isSubscribed(channelUrl)
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Avatar(info?.let { Vid.smallest(it.uploaderAvatars) } ?: vid.avatar, vid.channel, 38.dp)
+        Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
+            Text(info?.uploaderName ?: vid.channel, style = G.t(14, FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            val subs = info?.uploaderSubscriberCount ?: -1
+            if (subs > 0) Text(fmtCount(subs) + " مشترك", style = G.t(11, color = G.muted))
+        }
+        Text(
+            if (subscribed) "مشترك" else "اشترك",
+            style = G.t(13, FontWeight.Bold, if (subscribed) G.text else G.accentInk, 1.2f),
+            modifier = Modifier.clip(RoundedCornerShape(18.dp))
+                .background(if (subscribed) G.surface2 else G.accent)
+                .clickable {
+                    if (channelUrl.isNotBlank()) Store.toggleSubscription(
+                        Channel(channelUrl, info?.uploaderName ?: vid.channel, info?.let { Vid.smallest(it.uploaderAvatars) } ?: vid.avatar)
+                    )
+                }
+                .padding(horizontal = 16.dp, vertical = 8.dp)
+        )
+    }
+}
+
+@Composable
+private fun ActionPills(vid: Vid, info: StreamInfo?) {
+    val context = LocalContext.current
+    val liked = Store.liked.contains(vid.url)
+    val saved = Store.isSaved(vid.url)
+    val noMusic by Store.noMusic
+    data class P(val path: String, val label: String, val on: Boolean, val tap: () -> Unit)
+    val pills = listOf(
+        P(Ic.MUSIC_OFF, "بدون موسيقى", noMusic) { Store.setNoMusic(context, !noMusic) },
+        P(Ic.LIKE, info?.likeCount?.takeIf { it >= 0 }?.let { fmtCount(it) } ?: "أعجبني", liked) { Store.toggleLike(vid.url) },
+        P(Ic.SHARE, "مشاركة", false) {
+            context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, vid.title + "\n" + vid.url), "مشاركة"))
+        },
+        P(Ic.SAVE, if (saved) "محفوظ" else "حفظ", saved) { Store.toggleSaved(vid) }
+    )
+    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        items(pills) { p ->
+            Row(
+                Modifier.clip(RoundedCornerShape(17.dp))
+                    .background(if (p.on) G.accentSoft else G.surface2)
+                    .then(if (p.on) Modifier.border(1.dp, G.accent, RoundedCornerShape(17.dp)) else Modifier)
+                    .clickable(onClick = p.tap).padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(Ic.of(p.path), null, tint = if (p.on) G.accent else G.text, modifier = Modifier.size(17.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(p.label, style = G.t(13, FontWeight.SemiBold, if (p.on) G.accent else G.text, 1.2f))
+            }
+        }
+    }
+}
+
+@Composable
+fun RelatedRow(v: Vid, onClick: () -> Unit = { openVideo(v) }) {
+    Row(Modifier.fillMaxWidth().clickable(onClick = onClick)) {
+        Box(Modifier.width(160.dp).aspectRatio(16f / 9f).clip(RoundedCornerShape(12.dp))) {
+            Img(v.thumb, Modifier.fillMaxSize())
+            DurationBadge(v.duration, v.isLive)
+        }
+        Column(Modifier.weight(1f).padding(start = 10.dp)) {
+            Text(v.title, style = G.t(13, FontWeight.SemiBold), maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Spacer(Modifier.height(3.dp))
+            Text(v.channel, style = G.t(11, color = G.muted), maxLines = 1)
+            Text(metaLine(v.views, v.whenText), style = G.t(11, color = G.muted), maxLines = 1)
+        }
+        IconBtn(Ic.MORE_V, "خيارات أخرى", G.muted, 34.dp, 18.dp) { AppState.sheetFor.value = v }
+    }
+}
