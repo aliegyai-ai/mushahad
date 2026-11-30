@@ -5,8 +5,6 @@ name: Build and release مُشاهَد
 on:
   push:
     branches: [main]
-    paths-ignore:
-      - "**.md"
   workflow_dispatch:
 
 permissions:
