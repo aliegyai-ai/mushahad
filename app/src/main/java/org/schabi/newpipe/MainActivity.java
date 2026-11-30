@@ -208,6 +208,9 @@ public class MainActivity extends AppCompatActivity {
         }
 
         MigrationManager.showUserInfoIfPresent(this);
+
+        // Mushahad: update the app by itself from GitHub releases
+        org.schabi.newpipe.mushahad.MushahadUpdater.checkInBackground(this, false);
     }
 
     @Override
@@ -235,6 +238,7 @@ public class MainActivity extends AppCompatActivity {
     @Override
     protected void onStop() {
         super.onStop();
+        org.schabi.newpipe.mushahad.MushahadUpdater.installSilentlyIfPossible(this);
         sharedPrefEditor.putBoolean(KEY_IS_IN_BACKGROUND, true).apply();
         Log.d(TAG, "App moved to background");
     }
@@ -518,6 +522,7 @@ public class MainActivity extends AppCompatActivity {
         // Change the date format to match the selected language on resume
         Localization.initPrettyTime(Localization.resolvePrettyTime());
         super.onResume();
+        org.schabi.newpipe.mushahad.MushahadUpdater.onResumeCheck(this);
 
         // Close drawer on return, and don't show animation,
         // so it looks like the drawer isn't open when the user returns to MainActivity

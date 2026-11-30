@@ -166,7 +166,8 @@ public abstract class Tab {
         CHANNEL(new ChannelTab()),
         PLAYLIST(new PlaylistTab()),
         FEEDGROUP(new FeedGroupTab()),
-        SHORTS(new ShortsTab());
+        SHORTS(new ShortsTab()),
+        FOR_YOU(new ForYouTab());
 
         private final Tab tab;
 
@@ -180,6 +181,33 @@ public abstract class Tab {
 
         public Tab getTab() {
             return tab;
+        }
+    }
+
+    /** Mushahad: YouTube-like home page mixing related, subscriptions and trending. */
+    public static class ForYouTab extends Tab {
+        public static final int ID = 11;
+
+        @Override
+        public int getTabId() {
+            return ID;
+        }
+
+        @Override
+        public String getTabName(final Context context) {
+            return context.getString(R.string.mushahad_tab_home);
+        }
+
+        @DrawableRes
+        @Override
+        public int getTabIconRes(final Context context) {
+            return R.drawable.ic_home;
+        }
+
+        @Override
+        public org.schabi.newpipe.fragments.foryou.ForYouFragment getFragment(
+                final Context context) {
+            return org.schabi.newpipe.fragments.foryou.ForYouFragment.newInstance();
         }
     }
 
@@ -521,14 +549,13 @@ public abstract class Tab {
 
         @Override
         public String getTabName(final Context context) {
-            // Mushahad: YouTube-like label for the main page
-            return context.getString(R.string.mushahad_tab_home);
+            return KioskTranslator.getTranslatedKioskName(getDefaultKioskId(context), context);
         }
 
         @DrawableRes
         @Override
         public int getTabIconRes(final Context context) {
-            return R.drawable.ic_home;
+            return KioskTranslator.getKioskIcon(getDefaultKioskId(context));
         }
 
         @Override

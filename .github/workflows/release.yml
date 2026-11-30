@@ -45,7 +45,7 @@ jobs:
         run: |
           ./gradlew :app:assembleContinuous -x lint --no-configuration-cache \
             -DversionCodeOverride=$((2000000 + BUILD_NUMBER)) \
-            -DversionNameSuffix=-m${BUILD_NUMBER}
+            -DversionNameOverride=1.${BUILD_NUMBER}
 
       - name: Prepare APK
         run: |

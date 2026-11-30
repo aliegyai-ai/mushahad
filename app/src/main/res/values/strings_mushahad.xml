@@ -14,4 +14,11 @@
     <string name="mushahad_share">Share</string>
     <string name="mushahad_like">Like</string>
     <string name="mushahad_open_full">Open</string>
+    <string name="mushahad_update_ready">Update downloaded. It will be installed when you leave the app.</string>
+    <string name="mushahad_update_install_title">New version of Mushahad</string>
+    <string name="mushahad_update_install_message">A new version is ready. Install it now? After this first time, updates will install by themselves.</string>
+    <string name="mushahad_update_install_now">Install</string>
+    <string name="mushahad_update_permission_title">Allow automatic updates</string>
+    <string name="mushahad_update_permission_message">To update itself, Mushahad needs permission to install apps. Tap Allow, enable the switch, then come back.</string>
+    <string name="mushahad_update_permission_allow">Allow</string>
 </resources>
