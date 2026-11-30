@@ -13,11 +13,4 @@
     <string name="mushahad_share">مشاركة</string>
     <string name="mushahad_like">إعجاب</string>
     <string name="mushahad_open_full">فتح</string>
-    <string name="mushahad_update_ready">نزل تحديث جديد، وهيتسطّب لوحده لما تخرج من التطبيق.</string>
-    <string name="mushahad_update_install_title">نسخة جديدة من مُشاهَد</string>
-    <string name="mushahad_update_install_message">فيه نسخة جديدة جاهزة. تسطّبها دلوقتي؟ بعد المرة دي، التحديثات هتتسطّب لوحدها.</string>
-    <string name="mushahad_update_install_now">تثبيت</string>
-    <string name="mushahad_update_permission_title">اسمح بالتحديث التلقائي</string>
-    <string name="mushahad_update_permission_message">علشان مُشاهَد يحدّث نفسه، محتاج إذن تسطيب التطبيقات. دوس «سماح»، وفعّل المفتاح، وارجع للتطبيق.</string>
-    <string name="mushahad_update_permission_allow">سماح</string>
 </resources>

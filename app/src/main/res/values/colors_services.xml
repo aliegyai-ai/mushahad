@@ -4,8 +4,8 @@
     <color name="light_youtube_primary_color">#0B7A3E</color>
     <color name="light_youtube_accent_color">#0B7A3E</color>
 
-    <color name="dark_youtube_primary_color">#03110A</color>
-    <color name="dark_youtube_accent_color">#3DFFA0</color>
+    <color name="dark_youtube_primary_color">#0A0F0D</color>
+    <color name="dark_youtube_accent_color">#7CF0B0</color>
 
     <!-- SoundCloud -->
     <color name="light_soundcloud_primary_color">#f57c00</color>

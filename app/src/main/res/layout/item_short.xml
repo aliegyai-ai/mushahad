@@ -45,7 +45,7 @@
         android:layout_width="44dp"
         android:layout_height="44dp"
         android:layout_gravity="center"
-        android:indeterminateTint="#3DFFA0"
+        android:indeterminateTint="#7CF0B0"
         android:visibility="gone" />
 
     <View
@@ -147,5 +147,5 @@
         android:layout_gravity="bottom"
         android:max="1000"
         android:progressBackgroundTint="#33FFFFFF"
-        android:progressTint="#3DFFA0" />
+        android:progressTint="#7CF0B0" />
 </FrameLayout>

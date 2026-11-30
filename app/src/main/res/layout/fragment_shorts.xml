@@ -27,7 +27,7 @@
                 android:id="@+id/shortsProgress"
                 android:layout_width="40dp"
                 android:layout_height="40dp"
-                android:indeterminateTint="#3DFFA0" />
+                android:indeterminateTint="#7CF0B0" />
 
             <TextView
                 android:id="@+id/shortsMessage"

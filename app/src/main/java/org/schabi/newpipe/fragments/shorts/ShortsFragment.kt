@@ -457,7 +457,7 @@ class ShortsFragment : Fragment() {
 
     companion object {
         private const val TAG = "ShortsFragment"
-        private const val NEON = 0xFF3DFFA0.toInt()
+        private const val NEON = 0xFF7CF0B0.toInt()
         private const val MAX_CHANNELS = 40
         private const val PER_CHANNEL = 6
         private const val PARALLEL_REQUESTS = 4

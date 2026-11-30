@@ -1379,6 +1379,12 @@ public final class VideoDetailFragment
                 new FrameLayout.LayoutParams(
                         RelativeLayout.LayoutParams.MATCH_PARENT, newHeight));
         binding.detailThumbnailImageView.setMinimumHeight(newHeight);
+        // Mushahad: the player area sits outside the scrolling app bar, so give it the exact
+        // height computed above (16:9 in portrait, the whole screen in fullscreen).
+        final ViewGroup.LayoutParams rootParams =
+                binding.detailThumbnailRootLayout.getLayoutParams();
+        rootParams.height = newHeight;
+        binding.detailThumbnailRootLayout.setLayoutParams(rootParams);
         if (isPlayerAvailable()) {
             final int maxHeight = (int) (metrics.heightPixels * MAX_PLAYER_HEIGHT);
             player.UIs().get(VideoPlayerUi.class).ifPresent(ui ->

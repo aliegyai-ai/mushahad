@@ -14,7 +14,7 @@
     <com.google.android.material.imageview.ShapeableImageView
         android:id="@+id/itemThumbnailView"
         app:shapeAppearanceOverlay="@style/ShapeAppearance.Mushahad.Thumb"
-        app:strokeColor="#403DFFA0"
+        app:strokeColor="#14FFFFFF"
         app:strokeWidth="1dp"
         android:layout_width="0dp"
         android:layout_height="0dp"

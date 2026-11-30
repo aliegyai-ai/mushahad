@@ -4,7 +4,7 @@
     <color name="contrastColor">@color/black</color>
     <color name="defaultIconTint">@color/black</color>
 
-    <color name="ic_launcher_background">#03110A</color>
+    <color name="ic_launcher_background">#0A0F0D</color>
 
     <color name="placeholder_background">#999999</color>
     <color name="placeholder_foreground">#6C6C6C</color>
@@ -25,43 +25,43 @@
     <color name="light_border_color">#33000000</color>
 
     <!-- Dark Theme -->
-    <color name="dark_background_color">#03110A</color>
-    <color name="dark_dialog_background_color">#0A2416</color>
-    <color name="dark_settings_accent_color">#3DFFA0</color>
-    <color name="dark_separator_color">#1F3DFFA0</color>
-    <color name="dark_ripple_color">#403DFFA0</color>
-    <color name="dark_selected_color">#2A3DFFA0</color>
-    <color name="dark_contrast_background_color">#1A3DFFA0</color>
+    <color name="dark_background_color">#0A0F0D</color>
+    <color name="dark_dialog_background_color">#1A211E</color>
+    <color name="dark_settings_accent_color">#7CF0B0</color>
+    <color name="dark_separator_color">#1AFFFFFF</color>
+    <color name="dark_ripple_color">#26FFFFFF</color>
+    <color name="dark_selected_color">#1FFFFFFF</color>
+    <color name="dark_contrast_background_color">#14FFFFFF</color>
     <color name="dark_shadow_start_color">#82000000</color>
-    <color name="dark_license_background_color">#0A2416</color>
+    <color name="dark_license_background_color">#1A211E</color>
     <color name="dark_license_text_color">#ffffff</color>
     <color name="dark_queue_background_color">#af000000</color>
-    <color name="dark_card_item_background_color">#0A2416</color>
-    <color name="dark_card_item_contrast_color">#10301F</color>
-    <color name="dark_border_color">#403DFFA0</color>
+    <color name="dark_card_item_background_color">#151B18</color>
+    <color name="dark_card_item_contrast_color">#1E2622</color>
+    <color name="dark_border_color">#22FFFFFF</color>
 
     <!-- Black Theme -->
-    <color name="black_background_color">#000805</color>
+    <color name="black_background_color">#050807</color>
     <color name="black_settings_accent_color">@color/dark_settings_accent_color</color>
     <color name="black_separator_color">#1effffff</color>
     <color name="black_contrast_background_color">#23454545</color>
-    <color name="black_card_item_background_color">#05170D</color>
-    <color name="black_card_item_contrast_color">#0A2416</color>
-    <color name="black_border_color">#333DFFA0</color>
+    <color name="black_card_item_background_color">#0E1311</color>
+    <color name="black_card_item_contrast_color">#161C19</color>
+    <color name="black_border_color">#1FFFFFFF</color>
 
     <!-- Miscellaneous -->
     <color name="queue_background_color">@color/dark_queue_background_color</color>
     <color name="drawer_header_font_color">#F2FFFFFF</color>
-    <color name="duration_background_color">#D9020C07</color>
-    <color name="live_duration_background_color">#F0B3123A</color>
+    <color name="duration_background_color">#CC000000</color>
+    <color name="live_duration_background_color">#E6B3123A</color>
     <color name="playlist_stream_count_background_color">#e6000000</color>
-    <color name="duration_text_color">#FF3DFFA0</color>
+    <color name="duration_text_color">#FFFFFFFF</color>
     <color name="video_overlay_color">#64000000</color>
 
-    <color name="subscribe_text_color">#03110A</color>
-    <color name="subscribed_background_color">#FF0F3322</color>
-    <color name="mushahad_neon">#FF3DFFA0</color>
-    <color name="subscribed_text_color">#FF3DFFA0</color>
+    <color name="subscribe_text_color">#06140C</color>
+    <color name="subscribed_background_color">#FF1E2622</color>
+    <color name="mushahad_neon">#FF7CF0B0</color>
+    <color name="subscribed_text_color">#FFF2F7F4</color>
 
     <color name="transparent_background_color">#00000000</color>
     <color name="selected_background_color">#96717171</color>
@@ -72,8 +72,8 @@
     <!-- GigaGet download Theme colors -->
     <color name="audio_left_to_load_color">#555555</color>
     <color name="audio_already_load_color">#000000</color>
-    <color name="video_left_to_load_color">#1F7A4E</color>
-    <color name="video_already_load_color">#3DFFA0</color>
+    <color name="video_left_to_load_color">#33FFFFFF</color>
+    <color name="video_already_load_color">#7CF0B0</color>
     <color name="subtitle_left_to_load_color">#008ea4</color>
     <color name="subtitle_already_load_color">#005a71</color>
 

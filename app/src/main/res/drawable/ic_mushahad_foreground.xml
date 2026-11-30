@@ -1,24 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Mushahad glass icon: soft mint rounded rectangle with a dark play triangle -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- soft neon glow rings -->
-    <path android:pathData="M30,26h48a18,18 0,0 1,18 18v20a18,18 0,0 1,-18 18h-48a18,18 0,0 1,-18 -18v-20a18,18 0,0 1,18 -18z"
-        android:fillColor="#123DFFA0" />
-    <path android:pathData="M31,29.5h46a15,15 0,0 1,15 15v19a15,15 0,0 1,-15 15h-46a15,15 0,0 1,-15 -15v-19a15,15 0,0 1,15 -15z"
-        android:fillColor="#263DFFA0" />
-    <!-- main body -->
-    <path android:pathData="M32,33h44a12,12 0,0 1,12 12v18a12,12 0,0 1,-12 12h-44a12,12 0,0 1,-12 -12v-18a12,12 0,0 1,12 -12z"
-        android:fillColor="#3DFFA0" />
-    <!-- inner highlight -->
-    <path android:pathData="M32,35h44a10,10 0,0 1,10 10v2h-64v-2a10,10 0,0 1,10 -10z"
-        android:fillColor="#33FFFFFF" />
-    <!-- play -->
+    <path android:pathData="M33,32h42a13,13 0,0 1,13 13v18a13,13 0,0 1,-13 13h-42a13,13 0,0 1,-13 -13v-18a13,13 0,0 1,13 -13z"
+        android:fillColor="#7CF0B0" />
     <path android:pathData="M47,44.5L65,54L47,63.5Z"
-        android:fillColor="#03110A"
-        android:strokeColor="#03110A"
+        android:fillColor="#06140C"
+        android:strokeColor="#06140C"
         android:strokeWidth="3"
         android:strokeLineJoin="round" />
 </vector>
