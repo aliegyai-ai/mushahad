@@ -1,5 +1,6 @@
 package org.schabi.newpipe.local.holder;
 
+import android.content.res.ColorStateList;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
@@ -65,7 +66,8 @@ public class LocalPlaylistStreamItemHolder extends LocalItemHolder {
         if (item.getStreamEntity().getDuration() > 0) {
             itemDurationView.setText(Localization
                     .getDurationString(item.getStreamEntity().getDuration()));
-            itemDurationView.setBackgroundTintList(android.content.res.ColorStateList.valueOf(ContextCompat.getColor(itemBuilder.getContext(),
+            itemDurationView.setBackgroundTintList(
+                    ColorStateList.valueOf(ContextCompat.getColor(itemBuilder.getContext(),
                     R.color.duration_background_color)));
             itemDurationView.setVisibility(View.VISIBLE);
 

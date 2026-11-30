@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mushahad_more_options">خيارات أخرى</string>
+    <string name="mushahad_tab_home">الرئيسية</string>
+    <string name="mushahad_tab_subscriptions">الاشتراكات</string>
+    <string name="mushahad_tab_you">أنت</string>
+    <string name="mushahad_shorts_page_summary">Shorts من القنوات اللي إنت مشترك فيها</string>
+    <string name="mushahad_shorts_loading">بنجهّز الـ Shorts…</string>
+    <string name="mushahad_shorts_empty">مفيش Shorts. اشترك في قنوات وجرّب تاني.</string>
+    <string name="mushahad_shorts_error">معرفناش نجيب الـ Shorts. اسحب لتحت علشان تحاول تاني.</string>
+    <string name="mushahad_shorts_swipe_hint">اسحب لفوق للي بعده</string>
+    <string name="mushahad_comments">التعليقات</string>
+    <string name="mushahad_share">مشاركة</string>
+    <string name="mushahad_like">إعجاب</string>
+    <string name="mushahad_open_full">فتح</string>
+</resources>

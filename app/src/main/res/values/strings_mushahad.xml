@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mushahad_more_options">More options</string>
+    <string name="mushahad_tab_home">Home</string>
+    <string name="mushahad_tab_shorts" translatable="false">Shorts</string>
+    <string name="mushahad_tab_subscriptions">Subscriptions</string>
+    <string name="mushahad_tab_you">You</string>
+    <string name="mushahad_shorts_page_summary">Shorts from your subscriptions</string>
+    <string name="mushahad_shorts_loading">Loading Shorts…</string>
+    <string name="mushahad_shorts_empty">No Shorts found. Subscribe to some channels and try again.</string>
+    <string name="mushahad_shorts_error">Could not load Shorts. Swipe down to retry.</string>
+    <string name="mushahad_shorts_swipe_hint">Swipe up for the next one</string>
+    <string name="mushahad_comments">Comments</string>
+    <string name="mushahad_share">Share</string>
+    <string name="mushahad_like">Like</string>
+    <string name="mushahad_open_full">Open</string>
+</resources>

@@ -1,0 +1,151 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="#000000">
+
+    <ImageView
+        android:id="@+id/shortThumbnail"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:importantForAccessibility="no"
+        android:scaleType="centerCrop" />
+
+    <com.google.android.exoplayer2.ui.StyledPlayerView
+        android:id="@+id/shortPlayerView"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        app:resize_mode="zoom"
+        app:surface_type="texture_view"
+        app:use_controller="false"
+        app:shutter_background_color="@android:color/transparent" />
+
+    <!-- tap anywhere to pause / resume -->
+    <View
+        android:id="@+id/shortTapArea"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:contentDescription="@string/pause" />
+
+    <ImageView
+        android:id="@+id/shortPausedIcon"
+        android:layout_width="72dp"
+        android:layout_height="72dp"
+        android:layout_gravity="center"
+        android:alpha="0.85"
+        android:importantForAccessibility="no"
+        android:src="@drawable/ic_play_arrow"
+        android:visibility="gone"
+        app:tint="#FFFFFF" />
+
+    <ProgressBar
+        android:id="@+id/shortLoading"
+        android:layout_width="44dp"
+        android:layout_height="44dp"
+        android:layout_gravity="center"
+        android:indeterminateTint="#3DFFA0"
+        android:visibility="gone" />
+
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="260dp"
+        android:layout_gravity="bottom"
+        android:background="@drawable/mushahad_shorts_scrim" />
+
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="top|start"
+        android:layout_marginStart="16dp"
+        android:layout_marginTop="12dp"
+        android:shadowColor="#99000000"
+        android:shadowRadius="6"
+        android:text="@string/mushahad_tab_shorts"
+        android:textColor="#FFFFFF"
+        android:textSize="20sp"
+        android:textStyle="bold" />
+
+    <!-- action column (end side) -->
+    <LinearLayout
+        android:layout_width="64dp"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom|end"
+        android:layout_marginEnd="6dp"
+        android:layout_marginBottom="96dp"
+        android:gravity="center_horizontal"
+        android:orientation="vertical">
+
+        <TextView
+            android:id="@+id/shortLike"
+            style="@style/Mushahad.ShortAction"
+            android:drawableTop="@drawable/ic_thumb_up"
+            android:text="@string/mushahad_like" />
+
+        <TextView
+            android:id="@+id/shortComments"
+            style="@style/Mushahad.ShortAction"
+            android:drawableTop="@drawable/ic_comment"
+            android:text="@string/mushahad_comments" />
+
+        <TextView
+            android:id="@+id/shortShare"
+            style="@style/Mushahad.ShortAction"
+            android:drawableTop="@drawable/ic_share"
+            android:text="@string/mushahad_share" />
+
+        <TextView
+            android:id="@+id/shortOpen"
+            style="@style/Mushahad.ShortAction"
+            android:drawableTop="@drawable/ic_fullscreen"
+            android:text="@string/mushahad_open_full" />
+    </LinearLayout>
+
+    <!-- channel + title (bottom) -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom"
+        android:layout_marginStart="16dp"
+        android:layout_marginEnd="80dp"
+        android:layout_marginBottom="22dp"
+        android:orientation="vertical">
+
+        <TextView
+            android:id="@+id/shortChannel"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:shadowColor="#99000000"
+            android:shadowRadius="6"
+            android:textColor="#FFFFFF"
+            android:textSize="15sp"
+            android:textStyle="bold"
+            tools:text="\@channel" />
+
+        <TextView
+            android:id="@+id/shortTitle"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:ellipsize="end"
+            android:maxLines="3"
+            android:shadowColor="#99000000"
+            android:shadowRadius="6"
+            android:textColor="#FFFFFF"
+            android:textSize="14.5sp"
+            tools:text="Short title" />
+    </LinearLayout>
+
+    <ProgressBar
+        android:id="@+id/shortProgress"
+        style="@style/Widget.AppCompat.ProgressBar.Horizontal"
+        android:layout_width="match_parent"
+        android:layout_height="3dp"
+        android:layout_gravity="bottom"
+        android:max="1000"
+        android:progressBackgroundTint="#33FFFFFF"
+        android:progressTint="#3DFFA0" />
+</FrameLayout>

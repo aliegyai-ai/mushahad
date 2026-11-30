@@ -1,5 +1,6 @@
 package org.schabi.newpipe.info_list.holder;
 
+import android.content.res.ColorStateList;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.ImageView;
@@ -57,7 +58,8 @@ public class StreamMiniInfoItemHolder extends InfoItemHolder {
 
         if (item.getDuration() > 0) {
             itemDurationView.setText(Localization.getDurationString(item.getDuration()));
-            itemDurationView.setBackgroundTintList(android.content.res.ColorStateList.valueOf(ContextCompat.getColor(itemBuilder.getContext(),
+            itemDurationView.setBackgroundTintList(
+                    ColorStateList.valueOf(ContextCompat.getColor(itemBuilder.getContext(),
                     R.color.duration_background_color)));
             itemDurationView.setVisibility(View.VISIBLE);
 
@@ -77,7 +79,8 @@ public class StreamMiniInfoItemHolder extends InfoItemHolder {
             }
         } else if (StreamTypeUtil.isLiveStream(item.getStreamType())) {
             itemDurationView.setText(R.string.duration_live);
-            itemDurationView.setBackgroundTintList(android.content.res.ColorStateList.valueOf(ContextCompat.getColor(itemBuilder.getContext(),
+            itemDurationView.setBackgroundTintList(
+                    ColorStateList.valueOf(ContextCompat.getColor(itemBuilder.getContext(),
                     R.color.live_duration_background_color)));
             itemDurationView.setVisibility(View.VISIBLE);
             itemProgressView.setVisibility(View.GONE);

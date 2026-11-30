@@ -165,7 +165,8 @@ public abstract class Tab {
         KIOSK(new KioskTab()),
         CHANNEL(new ChannelTab()),
         PLAYLIST(new PlaylistTab()),
-        FEEDGROUP(new FeedGroupTab());
+        FEEDGROUP(new FeedGroupTab()),
+        SHORTS(new ShortsTab());
 
         private final Tab tab;
 
@@ -179,6 +180,33 @@ public abstract class Tab {
 
         public Tab getTab() {
             return tab;
+        }
+    }
+
+    /** Mushahad: full-screen vertical Shorts feed. */
+    public static class ShortsTab extends Tab {
+        public static final int ID = 10;
+
+        @Override
+        public int getTabId() {
+            return ID;
+        }
+
+        @Override
+        public String getTabName(final Context context) {
+            return context.getString(R.string.mushahad_tab_shorts);
+        }
+
+        @DrawableRes
+        @Override
+        public int getTabIconRes(final Context context) {
+            return R.drawable.ic_shorts;
+        }
+
+        @Override
+        public org.schabi.newpipe.fragments.shorts.ShortsFragment getFragment(
+                final Context context) {
+            return org.schabi.newpipe.fragments.shorts.ShortsFragment.newInstance();
         }
     }
 
@@ -245,7 +273,7 @@ public abstract class Tab {
 
         @Override
         public String getTabName(final Context context) {
-            return context.getString(R.string.fragment_feed_title);
+            return context.getString(R.string.mushahad_tab_subscriptions);
         }
 
         @DrawableRes
@@ -270,13 +298,13 @@ public abstract class Tab {
 
         @Override
         public String getTabName(final Context context) {
-            return context.getString(R.string.tab_bookmarks);
+            return context.getString(R.string.mushahad_tab_you);
         }
 
         @DrawableRes
         @Override
         public int getTabIconRes(final Context context) {
-            return R.drawable.ic_bookmark;
+            return R.drawable.ic_person;
         }
 
         @Override
@@ -493,13 +521,14 @@ public abstract class Tab {
 
         @Override
         public String getTabName(final Context context) {
-            return KioskTranslator.getTranslatedKioskName(getDefaultKioskId(context), context);
+            // Mushahad: YouTube-like label for the main page
+            return context.getString(R.string.mushahad_tab_home);
         }
 
         @DrawableRes
         @Override
         public int getTabIconRes(final Context context) {
-            return KioskTranslator.getKioskIcon(getDefaultKioskId(context));
+            return R.drawable.ic_home;
         }
 
         @Override
