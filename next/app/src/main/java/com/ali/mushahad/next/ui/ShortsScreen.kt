@@ -78,37 +78,93 @@ fun ShortsScreen() {
             return@Box
         }
         val pager = rememberPagerState(initialPage = start.coerceIn(0, list.size - 1)) { list.size }
-        val player = remember { Players.shorts(context) }
+        // two players take turns: one plays the current Short, the other is already
+        // loading the next one, so a swipe starts it with no waiting
+        val playerA = remember { Players.shorts(context) }
+        val playerB = remember { Players.shorts2(context) }
+        val loadedUrl = remember { HashMap<androidx.media3.exoplayer.ExoPlayer, String>() }
+        var active by remember { mutableStateOf(playerA) }
+        val standby = if (active === playerA) playerB else playerA
+        var standbyPage by remember { mutableStateOf(-1) }
         var ready by remember { mutableStateOf(false) }
         var paused by remember { mutableStateOf(false) }
         var likeCount by remember { mutableLongStateOf(-1L) }
 
+        suspend fun prepare(p: androidx.media3.exoplayer.ExoPlayer, v: Vid): Boolean {
+            if (loadedUrl[p] == v.url) return true
+            val info = Repo.streamInfo(v.url)
+            val src = Players.mediaSource(info, maxHeight = 720) ?: return false
+            p.playWhenReady = false
+            p.setMediaSource(src)
+            p.prepare()
+            loadedUrl[p] = v.url
+            return true
+        }
+
+        // start getting the target Short ready as soon as a swipe passes half way
+        LaunchedEffect(pager.currentPage, list) {
+            val target = pager.currentPage
+            if (target != pager.settledPage && loadedUrl.values.none { it == list[target].url }) {
+                try {
+                    val other = if (active === playerA) playerB else playerA
+                    prepare(other, list[target])
+                    standbyPage = target
+                } catch (_: Exception) { }
+            }
+        }
+
         LaunchedEffect(pager.settledPage, list) {
-            val v = list[pager.settledPage]
-            ready = false
+            val page = pager.settledPage
+            val v = list[page]
             paused = false
             likeCount = -1
-            player.stop()
-            Players.pauseAllExcept(player)
+            // use whichever player already has this Short; otherwise the free one
+            val chosen = when (v.url) {
+                loadedUrl[playerA] -> playerA
+                loadedUrl[playerB] -> playerB
+                else -> if (active === playerA) playerB else playerA
+            }
+            val other = if (chosen === playerA) playerB else playerA
+            other.pause()
+            Players.pauseAllExcept(chosen)
+            active = chosen
+            ready = chosen.playbackState == Player.STATE_READY && loadedUrl[chosen] == v.url
             try {
-                val info = Repo.streamInfo(v.url)
-                likeCount = info.likeCount
-                val src = Players.mediaSource(info, maxHeight = 1080) ?: return@LaunchedEffect
-                player.setMediaSource(src)
-                player.prepare()
-                player.playWhenReady = true
+                if (!prepare(chosen, v)) throw IllegalStateException("no stream")
+                chosen.seekTo(0)
+                chosen.playWhenReady = true
+                likeCount = Repo.streamInfo(v.url).likeCount
             } catch (_: Exception) {
                 delay(600)
-                if (pager.settledPage + 1 < list.size) pager.animateScrollToPage(pager.settledPage + 1)
+                if (page + 1 < list.size) pager.animateScrollToPage(page + 1)
+                return@LaunchedEffect
+            }
+            // get the next one ready in the other player, and fetch the details of the 3 after it
+            if (page + 1 < list.size) {
+                try { if (prepare(other, list[page + 1])) standbyPage = page + 1 } catch (_: Exception) { }
+            }
+            for (k in page + 2..minOf(page + 3, list.size - 1)) {
+                try { Repo.streamInfo(list[k].url) } catch (_: Exception) { }
             }
         }
-        DisposableEffect(player) {
-            val l = object : Player.Listener {
-                override fun onRenderedFirstFrame() { ready = true }
+        DisposableEffect(playerA, playerB) {
+            val la = object : Player.Listener {
+                override fun onRenderedFirstFrame() { if (active === playerA) ready = true }
+                override fun onPlaybackStateChanged(state: Int) { if (active === playerA && state == Player.STATE_READY) ready = true }
             }
-            player.addListener(l)
-            onDispose { player.removeListener(l); player.stop() }
+            val lb = object : Player.Listener {
+                override fun onRenderedFirstFrame() { if (active === playerB) ready = true }
+                override fun onPlaybackStateChanged(state: Int) { if (active === playerB && state == Player.STATE_READY) ready = true }
+            }
+            playerA.addListener(la)
+            playerB.addListener(lb)
+            onDispose {
+                playerA.removeListener(la); playerB.removeListener(lb)
+                playerA.stop(); playerB.stop()
+                loadedUrl.clear()
+            }
         }
+        val player = active
 
         VerticalPager(state = pager, modifier = Modifier.fillMaxSize(), beyondViewportPageCount = 1, key = { list[it].url }) { page ->
             val v = list[page]
@@ -118,6 +174,9 @@ fun ShortsScreen() {
                 if (current) {
                     PlayerSurface(player, Modifier.fillMaxSize(), zoom = true)
                     if (!ready) CircularProgressIndicator(color = G.accent, modifier = Modifier.align(Alignment.Center).size(40.dp))
+                } else if (page == standbyPage && loadedUrl[standby] == v.url) {
+                    // the next Short is already on screen (paused on its first frame) while you swipe
+                    PlayerSurface(standby, Modifier.fillMaxSize(), zoom = true)
                 }
                 Box(
                     Modifier.fillMaxSize().clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {

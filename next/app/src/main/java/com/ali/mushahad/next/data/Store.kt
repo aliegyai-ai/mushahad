@@ -18,7 +18,7 @@ object Store {
     val saved = mutableStateListOf<Vid>()
     val liked = mutableStateListOf<String>()
     val noMusic = mutableStateOf(true)
-    val previewOnWifiOnly = mutableStateOf(true)
+    val previewOnWifiOnly = mutableStateOf(false)
 
     fun init(context: Context) {
         dir = context.filesDir
@@ -28,7 +28,7 @@ object Store {
         liked.addAll(readArray("liked.json").map { it.optString("url") })
         val prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
         noMusic.value = prefs.getBoolean("noMusic", true)
-        previewOnWifiOnly.value = prefs.getBoolean("previewWifi", true)
+        previewOnWifiOnly.value = prefs.getBoolean("previewWifi", false)
     }
 
     fun isSubscribed(url: String) = subscriptions.any { sameChannel(it.url, url) }

@@ -31,6 +31,7 @@ object Players {
     private var mainPlayer: ExoPlayer? = null
     private var previewPlayer: ExoPlayer? = null
     private var shortsPlayer: ExoPlayer? = null
+    private var shortsPlayer2: ExoPlayer? = null
 
     /** What the main player is showing (drives the watch page and the mini player). */
     val nowPlaying = mutableStateOf<Vid?>(null)
@@ -56,12 +57,18 @@ object Players {
         shortsPlayer = it
     }
 
+    /** Second Shorts player: prepares the next Short so swiping starts it instantly. */
+    fun shorts2(context: Context): ExoPlayer = shortsPlayer2 ?: build(context).also {
+        it.repeatMode = Player.REPEAT_MODE_ONE
+        shortsPlayer2 = it
+    }
+
     private fun build(context: Context) = ExoPlayer.Builder(context.applicationContext)
         .setHandleAudioBecomingNoisy(true)
         .build()
 
     fun pauseAllExcept(keep: ExoPlayer?) {
-        listOfNotNull(mainPlayer, previewPlayer, shortsPlayer).filter { it !== keep }.forEach { it.pause() }
+        listOfNotNull(mainPlayer, previewPlayer, shortsPlayer, shortsPlayer2).filter { it !== keep }.forEach { it.pause() }
     }
 
     fun isOnUnmeteredNetwork(context: Context): Boolean {
