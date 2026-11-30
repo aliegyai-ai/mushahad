@@ -45,7 +45,10 @@ fun PlayerSurface(
         }
     )
     DisposableEffect(player) {
-        onDispose { view?.player = null }
+        // Only detach if the view still shows *this* player. When the screen swaps to the
+        // other Shorts player, the view already holds the new one and must keep it
+        // (detaching it here was what left the video black with sound only).
+        onDispose { if (view?.player === player) view?.player = null }
     }
 }
 
