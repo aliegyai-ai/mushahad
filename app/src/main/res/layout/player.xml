@@ -489,6 +489,10 @@
                 <org.schabi.newpipe.views.ChaptersSeekBar
                     android:id="@+id/playbackSeekBar"
                     style="@style/Widget.AppCompat.SeekBar"
+                    android:progressTint="#3DFFA0"
+                    android:thumbTint="#3DFFA0"
+                    android:secondaryProgressTint="#663DFFA0"
+                    android:progressBackgroundTint="#55FFFFFF"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_gravity="center"
@@ -566,14 +570,15 @@
 
             <androidx.appcompat.widget.AppCompatImageButton
                 android:id="@+id/playPauseButton"
-                android:layout_width="0dp"
-                android:layout_height="60dp"
-                android:layout_weight="1"
-                android:background="?attr/selectableItemBackgroundBorderless"
+                android:layout_width="64dp"
+                android:layout_height="64dp"
+                android:layout_marginHorizontal="12dp"
+                android:background="@drawable/mushahad_play_bg"
                 android:contentDescription="@string/pause"
+                android:padding="16dp"
                 android:scaleType="fitCenter"
                 android:src="@drawable/ic_pause"
-                app:tint="@color/white" />
+                app:tint="#03110A" />
 
             <androidx.appcompat.widget.AppCompatImageButton
                 android:id="@+id/playNextButton"

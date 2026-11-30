@@ -23,6 +23,7 @@ import android.widget.RelativeLayout;
 
 import androidx.annotation.ColorInt;
 import androidx.annotation.NonNull;
+import androidx.core.content.ContextCompat;
 import androidx.annotation.Nullable;
 import androidx.appcompat.app.ActionBar;
 import androidx.fragment.app.Fragment;
@@ -90,7 +91,7 @@ public class MainFragment extends BaseFragment implements TabLayout.OnTabSelecte
         youtubeRestrictedModeEnabledKey = getString(R.string.youtube_restricted_mode_enabled);
         youtubeRestrictedModeEnabled = prefs.getBoolean(youtubeRestrictedModeEnabledKey, false);
         mainTabsPositionKey = getString(R.string.main_tabs_position_key);
-        mainTabsPositionBottom = prefs.getBoolean(mainTabsPositionKey, false);
+        mainTabsPositionBottom = prefs.getBoolean(mainTabsPositionKey, true);
     }
 
     @Override
@@ -124,7 +125,7 @@ public class MainFragment extends BaseFragment implements TabLayout.OnTabSelecte
             setupTabs();
         }
 
-        final boolean newMainTabsPosition = prefs.getBoolean(mainTabsPositionKey, false);
+        final boolean newMainTabsPosition = prefs.getBoolean(mainTabsPositionKey, true);
         if (mainTabsPositionBottom != newMainTabsPosition) {
             mainTabsPositionBottom = newMainTabsPosition;
             updateTabLayoutPosition();
@@ -210,12 +211,15 @@ public class MainFragment extends BaseFragment implements TabLayout.OnTabSelecte
                 final Tab tab = tabsList.get(i);
                 tabToSet.setIcon(tab.getTabIconRes(requireContext()));
                 tabToSet.setContentDescription(tab.getTabName(requireContext()));
+                // Mushahad: show labels under the icons in the bottom bar
+                tabToSet.setText(mainTabsPositionBottom ? tab.getTabName(requireContext()) : null);
             }
         }
     }
 
     private void updateTitleForTab(final int tabPosition) {
-        setTitle(tabsList.get(tabPosition).getTabName(requireContext()));
+        setTitle(mainTabsPositionBottom ? getString(R.string.app_name)
+                : tabsList.get(tabPosition).getTabName(requireContext()));
     }
 
     public void commitPlaylistTabs() {
@@ -238,22 +242,30 @@ public class MainFragment extends BaseFragment implements TabLayout.OnTabSelecte
         pagerParams.removeRule(bottom ? BELOW : ABOVE);
         pagerParams.addRule(bottom ? ABOVE : BELOW, R.id.main_tab_layout);
         tabLayout.setSelectedTabIndicatorGravity(
-                bottom ? INDICATOR_GRAVITY_TOP : INDICATOR_GRAVITY_BOTTOM);
+                bottom ? TabLayout.INDICATOR_GRAVITY_STRETCH : INDICATOR_GRAVITY_BOTTOM);
 
         tabLayout.setLayoutParams(tabParams);
         viewPager.setLayoutParams(pagerParams);
 
-        // change the background and icon color of the tab layout:
-        // service-colored at the top, app-background-colored at the bottom
-        tabLayout.setBackgroundColor(ThemeHelper.resolveColorFromAttr(requireContext(),
-                bottom ? android.R.attr.windowBackground : R.attr.colorPrimary));
-
-        @ColorInt final int iconColor = bottom
-                ? ThemeHelper.resolveColorFromAttr(requireContext(), android.R.attr.colorAccent)
-                : Color.WHITE;
-        tabLayout.setTabRippleColor(ColorStateList.valueOf(iconColor).withAlpha(32));
-        tabLayout.setTabIconTint(ColorStateList.valueOf(iconColor));
-        tabLayout.setSelectedTabIndicatorColor(iconColor);
+        // Mushahad: neon bottom bar with a glowing pill behind the selected icon
+        if (bottom) {
+            tabLayout.setBackgroundResource(R.drawable.mushahad_bottom_bar_bg);
+            tabLayout.setSelectedTabIndicator(R.drawable.mushahad_tab_pill);
+            tabLayout.setTabIconTint(ContextCompat.getColorStateList(requireContext(),
+                    R.color.mushahad_tab_icon));
+            tabLayout.setTabRippleColor(ColorStateList.valueOf(0x403DFFA0));
+            tabLayout.setSelectedTabIndicatorColor(0x2E3DFFA0);
+        } else {
+            tabLayout.setBackgroundColor(ThemeHelper.resolveColorFromAttr(requireContext(),
+                    R.attr.colorPrimary));
+            tabLayout.setSelectedTabIndicator(null);
+            tabLayout.setTabRippleColor(ColorStateList.valueOf(Color.WHITE).withAlpha(32));
+            tabLayout.setTabIconTint(ColorStateList.valueOf(Color.WHITE));
+            tabLayout.setSelectedTabIndicatorColor(Color.WHITE);
+        }
+        if (binding.mainTabLayout.getTabCount() == tabsList.size()) {
+            updateTabsIconAndDescription();
+        }
     }
 
     @Override

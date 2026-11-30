@@ -1,0 +1,65 @@
+name: Build and release مُشاهَد
+
+# Every push to main builds a signed APK and publishes it as a new GitHub release.
+# Obtainium on the phone watches these releases and installs updates automatically.
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - "**.md"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      BUILD_NUMBER: ${{ github.run_number }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Decrypt signing key
+        env:
+          KEY_PASS: ${{ secrets.MUSHAHAD_KEY_PASS }}
+        run: |
+          if [ -z "$KEY_PASS" ]; then
+            echo "::error::Secret MUSHAHAD_KEY_PASS is missing. Add it in Settings > Secrets and variables > Actions."
+            exit 1
+          fi
+          openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 \
+            -in signing/mushahad.keystore.enc -out mushahad.keystore -pass "pass:$KEY_PASS"
+
+      - name: Build APK
+        run: |
+          ./gradlew :app:assembleContinuous -x lint --no-configuration-cache \
+            -DversionCodeOverride=$((2000000 + BUILD_NUMBER)) \
+            -DversionNameSuffix=-m${BUILD_NUMBER}
+
+      - name: Prepare APK
+        run: |
+          mkdir -p dist
+          cp app/build/outputs/apk/continuous/app-continuous.apk "dist/mushahad-1.${BUILD_NUMBER}.apk"
+          rm -f mushahad.keystore
+
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.${{ github.run_number }}
+          name: مُشاهَد 1.${{ github.run_number }}
+          body: ${{ github.event.head_commit.message }}
+          files: dist/*.apk
+          make_latest: true

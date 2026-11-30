@@ -1,12 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-
-    <item
-        android:drawable="@color/light_youtube_primary_color"/>
-
-    <item
-        android:width="80dp"
-        android:height="80dp"
+    <item android:drawable="@color/ic_launcher_background" />
+    <item android:drawable="@drawable/ic_mushahad_foreground"
         android:gravity="center"
-        android:drawable="@drawable/splash_foreground"/>
+        android:width="180dp"
+        android:height="180dp" />
 </layer-list>

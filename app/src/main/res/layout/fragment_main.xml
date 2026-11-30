@@ -4,23 +4,32 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent">
 
-
+    <!-- Mushahad: tabs live at the bottom as a navigation bar -->
     <org.schabi.newpipe.views.ScrollableTabLayout
         android:id="@+id/main_tab_layout"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_alignParentTop="true"
-        android:background="?attr/colorPrimary"
-        app:tabRippleColor="@color/white"
-        app:tabIconTint="@color/white"
-        app:tabIndicatorColor="@color/white"
+        android:layout_height="70dp"
+        android:layout_alignParentBottom="true"
+        android:background="@drawable/mushahad_bottom_bar_bg"
+        android:paddingHorizontal="8dp"
+        app:tabRippleColor="#403DFFA0"
+        app:tabIconTint="@color/mushahad_tab_icon"
+        app:tabIndicator="@drawable/mushahad_tab_pill"
+        app:tabIndicatorColor="#2E3DFFA0"
+        app:tabIndicatorGravity="stretch"
+        app:tabIndicatorAnimationMode="elastic"
+        app:tabIndicatorFullWidth="true"
         app:tabGravity="fill"
-        app:tabMinWidth="60dp" />
+        app:tabMinWidth="60dp"
+        app:tabInlineLabel="false"
+        app:tabSelectedTextColor="#3DFFA0"
+        app:tabTextColor="#7E9C8C"
+        app:tabTextAppearance="@style/Mushahad.TabText" />
 
     <androidx.viewpager.widget.ViewPager
         android:id="@+id/pager"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:layout_below="@id/main_tab_layout" />
+        android:layout_above="@id/main_tab_layout" />
 
 </RelativeLayout>

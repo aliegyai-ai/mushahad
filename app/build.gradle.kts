@@ -40,8 +40,8 @@ configure<ApplicationExtension> {
     namespace = NEWPIPE_APPLICATION_ID_OLD
 
     defaultConfig {
-        applicationId = NEWPIPE_APPLICATION_ID_OLD
-        resValue("string", "app_name", "NewPipe")
+        applicationId = "com.ali.mushahad"
+        resValue("string", "app_name", "مُشاهَد")
         minSdk {
             version = release(NEWPIPE_VERSION_SDK_MIN)
         }
@@ -57,6 +57,15 @@ configure<ApplicationExtension> {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    signingConfigs {
+        create("mushahad") {
+            storeFile = rootProject.file("mushahad.keystore")
+            storePassword = System.getenv("MUSHAHAD_STORE_PASS") ?: "mushahad123"
+            keyAlias = "mushahad"
+            keyPassword = System.getenv("MUSHAHAD_STORE_PASS") ?: "mushahad123"
+        }
+    }
+
     buildTypes {
         debug {
             isDebuggable = true
@@ -64,17 +73,17 @@ configure<ApplicationExtension> {
             // suffix the app id and the app name with git branch name
             if (normalizedWorkingBranch.isEmpty() || workingBranch in defaultBranches) {
                 applicationIdSuffix = ".debug"
-                resValue("string", "app_name", "NewPipe Debug")
+                resValue("string", "app_name", "مُشاهَد")
             } else {
                 applicationIdSuffix = ".debug.$normalizedWorkingBranch"
-                resValue("string", "app_name", "NewPipe $workingBranch")
+                resValue("string", "app_name", "مُشاهَد")
             }
         }
 
         release {
             System.getProperty("packageSuffix")?.let { suffix ->
                 applicationIdSuffix = suffix
-                resValue("string", "app_name", "NewPipe $suffix")
+                resValue("string", "app_name", "مُشاهَد")
             }
             isMinifyEnabled = true
             isShrinkResources = true
@@ -86,17 +95,14 @@ configure<ApplicationExtension> {
 
         register("continuous") {
             initWith(getByName("release"))
-            signingConfig = signingConfigs.getByName("debug")
-            isDefault = true
-
-            // suffix the app id and the app name with git branch name
-            if (normalizedWorkingBranch.isEmpty() || workingBranch in defaultBranches) {
-                applicationIdSuffix = ".continuous"
-                resValue("string", "app_name", "NewPipe Continuous")
+            // Mushahad: use our own key when it is available (CI decrypts it),
+            // otherwise fall back to the debug key so local builds still work
+            signingConfig = if (rootProject.file("mushahad.keystore").exists()) {
+                signingConfigs.getByName("mushahad")
             } else {
-                applicationIdSuffix = ".continuous.$normalizedWorkingBranch"
-                resValue("string", "app_name", "NewPipe $workingBranch")
+                signingConfigs.getByName("debug")
             }
+            isDefault = true
         }
     }
 

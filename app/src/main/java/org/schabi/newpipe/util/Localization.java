@@ -464,6 +464,19 @@ public final class Localization {
     public static void migrateAppLanguageSettingIfNecessary(@NonNull final Context context) {
         final SharedPreferences sp = PreferenceManager.getDefaultSharedPreferences(context);
         final String appLanguageKey = context.getString(R.string.app_language_key);
+        // Mushahad: make Arabic the default UI language on first launch
+        final String arabicDefaultKey = "mushahad_arabic_default_applied";
+        if (!sp.getBoolean(arabicDefaultKey, false)) {
+            sp.edit().putBoolean(arabicDefaultKey, true).apply();
+            if (AppCompatDelegate.getApplicationLocales().isEmpty()) {
+                try {
+                    AppCompatDelegate.setApplicationLocales(
+                            LocaleListCompat.forLanguageTags("ar"));
+                } catch (final RuntimeException e) {
+                    Log.e(TAG, "Failed to set Arabic as default app language");
+                }
+            }
+        }
         final String appLanguageValue = sp.getString(appLanguageKey, null);
         if (appLanguageValue != null) {
             // The app language key is used on Android versions < 33
