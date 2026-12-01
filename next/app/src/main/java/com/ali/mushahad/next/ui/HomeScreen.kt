@@ -276,7 +276,7 @@ fun VideoCard(
                 Avatar(vid.avatar, vid.channel, 34.dp)
                 Column(Modifier.weight(1f).padding(horizontal = 8.dp)) {
                     Text(vid.channel, style = G.t(13, FontWeight.Medium, G.text2), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(metaLine(vid.views, vid.whenText), style = G.t(11, color = G.muted), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(metaLine(vid), style = G.t(11, color = G.muted), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 IconBtn(Ic.LIKE, "أعجبني", if (liked) G.accent else G.text2, 40.dp, 20.dp) { Store.toggleLike(vid.url) }
                 IconBtn(Ic.COMMENT, "التعليقات", G.text2, 40.dp, 20.dp) { openVideo(vid) }

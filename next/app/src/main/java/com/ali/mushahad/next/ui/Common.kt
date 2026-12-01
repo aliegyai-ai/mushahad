@@ -62,16 +62,78 @@ fun fmtDuration(s: Long): String {
     return if (h > 0) String.format(Locale.US, "%d:%02d:%02d", h, m, sec) else String.format(Locale.US, "%d:%02d", m, sec)
 }
 
-private val ar = Locale.forLanguageTag("ar-EG")
+// One digit style everywhere (Western digits, like YouTube in Egypt): no more "١٦٧" next to "2026".
+private val num = Locale.US
 
 fun fmtCount(n: Long): String = when {
     n < 0 -> ""
-    n < 1_000 -> String.format(ar, "%d", n)
-    n < 1_000_000 -> String.format(ar, if (n < 10_000) "%.1f ألف" else "%.0f ألف", n / 1000.0).replace(".0 ", " ")
-    else -> String.format(ar, "%.1f مليون", n / 1_000_000.0).replace(".0 ", " ")
+    n < 1_000 -> n.toString()
+    n < 1_000_000 -> (if (n < 10_000) String.format(num, "%.1f", n / 1000.0) else (n / 1000).toString()).removeSuffix(".0") + " ألف"
+    n < 1_000_000_000 -> String.format(num, "%.1f", n / 1_000_000.0).removeSuffix(".0") + " مليون"
+    else -> String.format(num, "%.1f", n / 1_000_000_000.0).removeSuffix(".0") + " مليار"
 }
 
 fun fmtViews(n: Long): String = if (n < 0) "" else fmtCount(n) + " مشاهدة"
 
-fun metaLine(views: Long, whenText: String): String =
-    listOf(fmtViews(views), whenText).filter { it.isNotBlank() }.joinToString(" · ")
+fun metaLine(views: Long, published: Long, whenText: String): String =
+    listOf(fmtViews(views), fmtWhen(published, whenText)).filter { it.isNotBlank() }.joinToString(" · ")
+
+fun metaLine(v: com.ali.mushahad.next.data.Vid): String = metaLine(v.views, v.published, v.whenText)
+
+/** Arabic counted noun: 1 → ساعة, 2 → ساعتين, 3‑10 → 3 ساعات, 11+ → 11 ساعة. */
+private class AgeUnit(val one: String, val two: String, val few: String, val many: String)
+
+private val MIN = AgeUnit("دقيقة", "دقيقتين", "دقائق", "دقيقة")
+private val HOUR = AgeUnit("ساعة", "ساعتين", "ساعات", "ساعة")
+private val DAY = AgeUnit("يوم", "يومين", "أيام", "يوم")
+private val WEEK = AgeUnit("أسبوع", "أسبوعين", "أسابيع", "أسبوع")
+private val MONTH = AgeUnit("شهر", "شهرين", "شهور", "شهر")
+private val YEAR = AgeUnit("سنة", "سنتين", "سنين", "سنة")
+
+private fun ago(n: Long, u: AgeUnit): String = "منذ " + when {
+    n <= 1 -> u.one
+    n == 2L -> u.two
+    n in 3..10 -> "$n ${u.few}"
+    else -> "$n ${u.many}"
+}
+
+private fun agoFromMillis(ms: Long): String {
+    val d = (System.currentTimeMillis() - ms).coerceAtLeast(0) / 1000
+    return when {
+        d < 60 -> "الآن"
+        d < 3600 -> ago(d / 60, MIN)
+        d < 86_400 -> ago(d / 3600, HOUR)
+        d < 7 * 86_400 -> ago(d / 86_400, DAY)
+        d < 30 * 86_400 -> ago(d / (7 * 86_400), WEEK)
+        d < 365 * 86_400 -> ago(d / (30 * 86_400), MONTH)
+        else -> ago(d / (365 * 86_400), YEAR)
+    }
+}
+
+private val englishAgo = Regex("""(\d+)\s*(second|sec|minute|min|hour|hr|day|week|wk|month|mo|year|yr)s?\.?\s+ago""", RegexOption.IGNORE_CASE)
+private val isoDate = Regex("""^\d{4}-\d{2}-\d{2}T""")
+
+/** "منذ 17 ساعة" from the upload time; falls back to translating YouTube's English text. */
+fun fmtWhen(published: Long, text: String): String {
+    if (published > 0) return agoFromMillis(published)
+    val t = text.trim()
+    if (t.isEmpty()) return ""
+    if (isoDate.containsMatchIn(t)) {
+        return try { agoFromMillis(java.time.OffsetDateTime.parse(t).toInstant().toEpochMilli()) } catch (_: Exception) { "" }
+    }
+    englishAgo.find(t)?.let { m ->
+        val n = m.groupValues[1].toLong()
+        val u = when (m.groupValues[2].lowercase()) {
+            "second", "sec" -> return "الآن"
+            "minute", "min" -> MIN
+            "hour", "hr" -> HOUR
+            "day" -> DAY
+            "week", "wk" -> WEEK
+            "month", "mo" -> MONTH
+            else -> YEAR
+        }
+        val prefix = if (t.startsWith("streamed", true)) "بث " else ""
+        return prefix + ago(n, u)
+    }
+    return t
+}

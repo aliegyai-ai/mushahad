@@ -3,6 +3,7 @@ package com.ali.mushahad.next.data
 import org.json.JSONObject
 import org.schabi.newpipe.extractor.Image
 import org.schabi.newpipe.extractor.channel.ChannelInfoItem
+import org.schabi.newpipe.extractor.localization.DateWrapper
 import org.schabi.newpipe.extractor.stream.StreamInfo
 import org.schabi.newpipe.extractor.stream.StreamInfoItem
 import org.schabi.newpipe.extractor.stream.StreamType
@@ -19,19 +20,21 @@ data class Vid(
     val views: Long,
     val whenText: String,
     val isShort: Boolean,
-    val isLive: Boolean
+    val isLive: Boolean,
+    /** Upload time in epoch millis, 0 when unknown. */
+    val published: Long = 0
 ) {
     fun toJson(): JSONObject = JSONObject()
         .put("url", url).put("title", title).put("channel", channel).put("channelUrl", channelUrl)
         .put("thumb", thumb).put("avatar", avatar).put("duration", duration).put("views", views)
-        .put("when", whenText).put("short", isShort).put("live", isLive)
+        .put("when", whenText).put("short", isShort).put("live", isLive).put("pub", published)
 
     companion object {
         fun fromJson(o: JSONObject) = Vid(
             o.optString("url"), o.optString("title"), o.optString("channel"),
             o.optString("channelUrl"), o.optString("thumb"), o.optString("avatar"),
             o.optLong("duration"), o.optLong("views", -1), o.optString("when"),
-            o.optBoolean("short"), o.optBoolean("live")
+            o.optBoolean("short"), o.optBoolean("live"), o.optLong("pub")
         )
 
         fun from(item: StreamInfoItem, fallbackChannel: String = "", fallbackChannelUrl: String = "") = Vid(
@@ -45,7 +48,8 @@ data class Vid(
             views = item.viewCount,
             whenText = item.textualUploadDate ?: "",
             isShort = item.isShortFormContent,
-            isLive = item.streamType == StreamType.LIVE_STREAM || item.streamType == StreamType.AUDIO_LIVE_STREAM
+            isLive = item.streamType == StreamType.LIVE_STREAM || item.streamType == StreamType.AUDIO_LIVE_STREAM,
+            published = epoch(item.uploadDate)
         )
 
         fun from(info: StreamInfo) = Vid(
@@ -59,8 +63,13 @@ data class Vid(
             views = info.viewCount,
             whenText = info.textualUploadDate ?: "",
             isShort = false,
-            isLive = info.streamType == StreamType.LIVE_STREAM
+            isLive = info.streamType == StreamType.LIVE_STREAM,
+            published = epoch(info.uploadDate)
         )
+
+        private fun epoch(d: DateWrapper?): Long = try {
+            d?.offsetDateTime()?.toInstant()?.toEpochMilli() ?: 0L
+        } catch (_: Exception) { 0L }
 
         /** Highest resolution picture: fixes blurry, pixelated thumbnails. */
         fun best(images: List<Image>?): String =

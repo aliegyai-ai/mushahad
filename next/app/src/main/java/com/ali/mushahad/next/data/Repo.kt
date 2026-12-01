@@ -60,7 +60,7 @@ object Repo {
         val handler = yt.searchQHFactory.fromQuery(query, emptyList(), "")
         val items = SearchInfo.getInfo(yt, handler).relatedItems
         SearchResult(
-            items.filterIsInstance<StreamInfoItem>().map { Vid.from(it) },
+            items.filterIsInstance<StreamInfoItem>().map { Vid.from(it) }.filter(::isClean),
             items.filterIsInstance<ChannelInfoItem>().map { Channel.from(it) }
         )
     }
@@ -98,17 +98,33 @@ object Repo {
                     }
                 }
             }
-            val shortsFromSubs = subs.take(12).map { ch ->
+            val trending = async { safe(emptyList()) { trending() } }
+
+            // Shorts only come from channels you chose or watch — never from a random
+            // "#shorts" search, which brought in unsuitable content.
+            val historyChannels = history.filter { it.channelUrl.isNotBlank() }
+                .map { Channel(it.channelUrl, it.channel, it.avatar) }
+            val subsChannels = subs.take(12)
+            val firstChannels = (subsChannels + historyChannels).distinctBy { it.url }.take(16)
+            val shortsFromChannels = firstChannels.map { ch ->
                 async { gate.withPermit { safe(emptyList()) { shortsFromChannel(ch) } } }
             }
-            val trending = async { safe(emptyList()) { trending() } }
-            val shortsSearch = async { safe(emptyList()) { searchShorts() } }
 
-            val subsList = subsVideos.awaitAll().flatten().filter { !it.isShort }
-            val relatedList = interleave(related.awaitAll())
-            val trendingList = trending.await()
-            val shortsList = (interleave(shortsFromSubs.awaitAll()) + shortsSearch.await())
-                .distinctBy { it.url }.filter { it.url !in watched }
+            val subsList = clean(subsVideos.awaitAll().flatten().filter { !it.isShort })
+            val relatedList = clean(interleave(related.awaitAll()))
+            val trendingList = clean(trending.await())
+            var shortsRaw = interleave(shortsFromChannels.awaitAll())
+            if (shortsRaw.size < 8) {
+                // new user with no subscriptions/history: Shorts from the channels of
+                // Egypt's trending videos
+                val fromTrending = trendingList.filter { it.channelUrl.isNotBlank() }
+                    .map { Channel(it.channelUrl, it.channel, it.avatar) }
+                    .distinctBy { it.url }.filter { c -> firstChannels.none { it.url == c.url } }.take(8)
+                shortsRaw = shortsRaw + interleave(fromTrending.map { ch ->
+                    async { gate.withPermit { safe(emptyList()) { shortsFromChannel(ch) } } }
+                }.awaitAll())
+            }
+            val shortsList = clean(shortsRaw).distinctBy { it.url }.filter { it.url !in watched }
 
             // mix videos: related, subscription, related, subscription, trending ...
             val seen = HashSet<String>(watched)
@@ -164,12 +180,19 @@ object Repo {
             .take(4).map { Vid.from(it, ch.name, ch.url).copy(isShort = true, avatar = ch.avatar) }
     }
 
-    private fun searchShorts(): List<Vid> {
-        val handler = yt.searchQHFactory.fromQuery("#shorts", listOf("videos"), "")
-        return SearchInfo.getInfo(yt, handler).relatedItems.filterIsInstance<StreamInfoItem>()
-            .filter { it.isShortFormContent || it.duration in 1..60 }
-            .map { Vid.from(it).copy(isShort = true) }
+    /** Words that mark content we never want in the feeds. */
+    private val blocked = listOf(
+        "sexy", "porn", "onlyfans", "nsfw", "18+", "bikini", "lingerie", "twerk", "nude", "naked",
+        "hot girl", "casino", "betting", "1xbet",
+        "سكس", "اغراء", "إغراء", "مثير", "بكيني", "رقص شرقي", "عاري", "مراهنات", "قمار"
+    )
+
+    fun isClean(v: Vid): Boolean {
+        val t = (v.title + " " + v.channel).lowercase()
+        return blocked.none { t.contains(it) }
     }
+
+    private fun clean(list: List<Vid>) = list.filter(::isClean)
 
     private fun trending(): List<Vid> = interleave(
         listOf("trending_music", "trending_podcasts_episodes", "trending_gaming").map { id ->

@@ -36,6 +36,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -191,7 +194,7 @@ fun ShortsScreen() {
 
                 Column(
                     Modifier.align(Alignment.BottomEnd).padding(end = 8.dp, bottom = 90.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     val liked = Store.liked.contains(v.url)
@@ -202,7 +205,7 @@ fun ShortsScreen() {
                     }
                     ShortAction(Ic.MUSIC_OFF, "بدون موسيقى", Store.noMusic.value) { Store.setNoMusic(context, !Store.noMusic.value) }
                 }
-                Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = 14.dp, end = 80.dp, bottom = 22.dp)) {
+                Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = 14.dp, end = 88.dp, bottom = 22.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Avatar(v.avatar, v.channel, 32.dp)
                         Spacer(Modifier.width(8.dp))
@@ -227,11 +230,23 @@ fun ShortsScreen() {
 
 @Composable
 private fun ShortAction(path: String, label: String, on: Boolean = false, onClick: () -> Unit) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(64.dp).clickable(onClick = onClick)) {
-        Box(Modifier.size(46.dp).clip(CircleShape).background(if (on) G.accentSoft else Color(0x26FFFFFF)), contentAlignment = Alignment.Center) {
-            Icon(Ic.of(path), label, tint = if (on) G.accent else Color.White, modifier = Modifier.size(22.dp))
+    // dark round buttons + shadowed labels: readable on bright videos too
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier.width(72.dp).clip(RoundedCornerShape(14.dp)).clickable(onClick = onClick).padding(vertical = 2.dp)
+    ) {
+        Box(
+            Modifier.size(48.dp).clip(CircleShape).background(if (on) Color(0xCC0F2A1E) else Color(0x8C000000)),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(Ic.of(path), label, tint = if (on) G.accent else Color.White, modifier = Modifier.size(24.dp))
         }
-        Spacer(Modifier.height(3.dp))
-        Text(label, style = G.t(11, FontWeight.SemiBold, Color.White, 1.2f), maxLines = 1)
+        Spacer(Modifier.height(4.dp))
+        Text(
+            label,
+            style = G.t(11, FontWeight.SemiBold, Color.White, 1.2f)
+                .copy(shadow = Shadow(Color.Black, Offset(0f, 1.5f), 6f), textAlign = TextAlign.Center),
+            maxLines = 2
+        )
     }
 }

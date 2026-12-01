@@ -94,7 +94,7 @@ fun WatchScreen(landscape: Boolean) {
                     Spacer(Modifier.height(4.dp))
                     val i = info
                     Text(
-                        listOf(metaLine(i?.viewCount ?: vid.views, i?.textualUploadDate ?: vid.whenText), "...المزيد").joinToString(" · "),
+                        listOf(metaLine(i?.viewCount ?: vid.views, i?.let { Vid.from(it).published } ?: vid.published, i?.textualUploadDate ?: vid.whenText), "...المزيد").joinToString(" · "),
                         style = G.t(12, color = G.muted),
                         modifier = Modifier.clickable { showDescription = !showDescription }
                     )
@@ -106,9 +106,13 @@ fun WatchScreen(landscape: Boolean) {
                             modifier = Modifier.clip(RoundedCornerShape(14.dp)).background(G.surface).padding(12.dp)
                         )
                     }
-                    if (error != null) {
+                    val playError = Players.mainError.value
+                    if (error != null || playError != null) {
                         Spacer(Modifier.height(8.dp))
-                        Text("معرفناش نشغّل الفيديو ده: $error", style = G.t(13, color = Color(0xFFFF9C9C)))
+                        Text(
+                            if (error != null) "معرفناش نجيب الفيديو ده. اتأكد من النت وجرّب تاني." else playError!!,
+                            style = G.t(13, color = Color(0xFFFF9C9C))
+                        )
                     }
                 }
                 item { ChannelRow(vid, info) }
@@ -142,7 +146,7 @@ fun WatchScreen(landscape: Boolean) {
                     }
                 }
                 item { Text("التالي", style = G.t(15, FontWeight.Bold)) }
-                val related = info?.relatedItems?.filterIsInstance<StreamInfoItem>()?.map { Vid.from(it) } ?: emptyList()
+                val related = info?.relatedItems?.filterIsInstance<StreamInfoItem>()?.map { Vid.from(it) }?.filter(Repo::isClean) ?: emptyList()
                 items(related, key = { "r:" + it.url }) { r -> RelatedRow(r) }
             }
         }
@@ -218,7 +222,7 @@ fun RelatedRow(v: Vid, onClick: () -> Unit = { openVideo(v) }) {
             Text(v.title, style = G.t(13, FontWeight.SemiBold), maxLines = 2, overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.height(3.dp))
             Text(v.channel, style = G.t(11, color = G.muted), maxLines = 1)
-            Text(metaLine(v.views, v.whenText), style = G.t(11, color = G.muted), maxLines = 1)
+            Text(metaLine(v), style = G.t(11, color = G.muted), maxLines = 1)
         }
         IconBtn(Ic.MORE_V, "خيارات أخرى", G.muted, 34.dp, 18.dp) { AppState.sheetFor.value = v }
     }
