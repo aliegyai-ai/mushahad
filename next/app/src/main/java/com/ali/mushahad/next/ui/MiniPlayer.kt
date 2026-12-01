@@ -159,7 +159,7 @@ fun FloatingMiniPlayer() {
                     detectTapGestures(onTap = { AppState.watchOpen.value = true })
                 }
         ) { CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) { Box(Modifier.fillMaxSize()) {
-            PlayerSurface(player, Modifier.fillMaxSize())
+            PlayerSurface(player, Modifier.fillMaxSize(), texture = true)
             // close
             Box(
                 Modifier.align(Alignment.TopEnd).padding(5.dp).size(28.dp).clip(CircleShape)

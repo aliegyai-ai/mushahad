@@ -175,11 +175,11 @@ fun ShortsScreen() {
             Box(Modifier.fillMaxSize()) {
                 Img(v.thumb, Modifier.fillMaxSize())
                 if (current) {
-                    PlayerSurface(player, Modifier.fillMaxSize(), zoom = true)
+                    PlayerSurface(player, Modifier.fillMaxSize(), zoom = true, texture = true)
                     if (!ready) CircularProgressIndicator(color = G.accent, modifier = Modifier.align(Alignment.Center).size(40.dp))
                 } else if (page == standbyPage && loadedUrl[standby] == v.url) {
                     // the next Short is already on screen (paused on its first frame) while you swipe
-                    PlayerSurface(standby, Modifier.fillMaxSize(), zoom = true)
+                    PlayerSurface(standby, Modifier.fillMaxSize(), zoom = true, texture = true)
                 }
                 Box(
                     Modifier.fillMaxSize().clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {

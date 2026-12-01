@@ -22,13 +22,16 @@ fun PlayerSurface(
     player: ExoPlayer,
     modifier: Modifier = Modifier,
     zoom: Boolean = false,
-    controls: Boolean = false
+    controls: Boolean = false,
+    /** Draw as normal content (for Shorts, previews, the floating player): no black strips while animating. */
+    texture: Boolean = false
 ) {
     var view by remember { mutableStateOf<PlayerView?>(null) }
     AndroidView(
         modifier = modifier,
         factory = { ctx ->
-            PlayerView(ctx).apply {
+            (if (texture) android.view.LayoutInflater.from(ctx).inflate(com.ali.mushahad.next.R.layout.player_texture, null) as PlayerView
+            else PlayerView(ctx)).apply {
                 layoutDirection = View.LAYOUT_DIRECTION_LTR
                 useController = controls
                 setShutterBackgroundColor(android.graphics.Color.TRANSPARENT)

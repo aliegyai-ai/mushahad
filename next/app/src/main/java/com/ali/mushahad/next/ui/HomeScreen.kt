@@ -355,7 +355,7 @@ fun VideoCard(
         Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clickable(onClickLabel = vid.title) { openVideo(vid) }) {
             Img(vid.thumb, Modifier.fillMaxSize())
             if (previewing && previewPlayer != null) {
-                PlayerSurface(previewPlayer, Modifier.fillMaxSize(), zoom = true)
+                PlayerSurface(previewPlayer, Modifier.fillMaxSize(), zoom = true, texture = true)
                 Column(Modifier.align(Alignment.TopStart).padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Box(Modifier.size(38.dp).clip(CircleShape).background(Color(0x80000000))) {
                         IconBtn(if (muted) Ic.MUTED else Ic.SOUND, if (muted) "تشغيل الصوت" else "كتم الصوت", Color.White, 38.dp, 18.dp, onClick = onToggleMute)
