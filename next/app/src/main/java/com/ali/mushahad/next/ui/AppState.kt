@@ -18,6 +18,9 @@ object AppState {
     val shortsList = mutableStateOf<List<Vid>>(emptyList())
     val shortsStart = mutableStateOf(0)
 
+    /** ⚙ player menu (quality / speed / captions) open. */
+    val playerMenu = mutableStateOf(false)
+
     /** ⋮ menu target. */
     val sheetFor = mutableStateOf<Vid?>(null)
 

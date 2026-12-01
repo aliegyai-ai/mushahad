@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -84,7 +85,7 @@ fun PlayerControls(player: ExoPlayer, landscape: Boolean, onMinimize: () -> Unit
     var seekTotal by remember { mutableIntStateOf(0) }
     var flashKey by remember { mutableIntStateOf(0) }
     var dragY by remember { mutableFloatStateOf(0f) }
-    var menu by remember { mutableStateOf(false) }
+    val menu = AppState.playerMenu.value
 
     DisposableEffect(player) {
         val l = object : Player.Listener {
@@ -186,7 +187,7 @@ fun PlayerControls(player: ExoPlayer, landscape: Boolean, onMinimize: () -> Unit
                             Text("CC", style = G.t(12, FontWeight.Bold, G.accentInk, 1.1f),
                                 modifier = Modifier.clip(RoundedCornerShape(4.dp)).background(G.accent).padding(horizontal = 5.dp, vertical = 1.dp))
                         }
-                        IconBtn(Ic.SETTINGS, "الإعدادات", Color.White, 44.dp, 22.dp) { menu = true; lastTouch = System.currentTimeMillis() }
+                        IconBtn(Ic.SETTINGS, "الإعدادات", Color.White, 44.dp, 22.dp) { AppState.playerMenu.value = true; lastTouch = System.currentTimeMillis() }
                     }
                     // center: play / pause
                     Box(Modifier.align(Alignment.Center)) {
@@ -238,17 +239,26 @@ fun PlayerControls(player: ExoPlayer, landscape: Boolean, onMinimize: () -> Unit
             }
         }
     }
-    if (menu) PlayerSettingsSheet { menu = false }
 }
 
 private fun speedLabel(s: Float) = (if (s % 1f == 0f) s.toInt().toString() else s.toString()) + "×"
 
-@OptIn(ExperimentalMaterial3Api::class)
+/** Quality / speed / captions panel, drawn on top of the whole app (see MushahadApp). */
 @Composable
-private fun PlayerSettingsSheet(onClose: () -> Unit) {
+fun PlayerSettingsPanel() {
+    if (!AppState.playerMenu.value) return
+    val onClose = { AppState.playerMenu.value = false }
     var page by remember { mutableStateOf("main") }
-    ModalBottomSheet(onDismissRequest = onClose, containerColor = G.surface) {
-        Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 12.dp).verticalScroll(rememberScrollState())) {
+    Box(Modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxSize().background(Color(0x80000000)).clickable { onClose() })
+        Column(
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth().heightIn(max = 460.dp)
+                .clip(RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp)).background(Color(0xF71C2420))
+                .swallowTouches().navigationBarsPadding().padding(top = 8.dp, bottom = 12.dp)
+                .verticalScroll(rememberScrollState())
+        ) {
+            Box(Modifier.align(Alignment.CenterHorizontally).width(36.dp).height(4.dp).clip(RoundedCornerShape(2.dp)).background(G.muted))
+            Spacer(Modifier.height(6.dp))
             when (page) {
                 "main" -> {
                     val q = Players.chosenQuality.value

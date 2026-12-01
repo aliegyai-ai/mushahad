@@ -48,8 +48,10 @@ fun MushahadApp(landscape: MutableState<Boolean>) {
     val sheetFor by AppState.sheetFor
     val isLandscape by landscape
 
-    BackHandler(enabled = sheetFor != null || watchOpen || searchOpen || tab != Tab.HOME) {
+    val playerMenu by AppState.playerMenu
+    BackHandler(enabled = playerMenu || sheetFor != null || watchOpen || searchOpen || tab != Tab.HOME) {
         when {
+            playerMenu -> AppState.playerMenu.value = false
             sheetFor != null -> AppState.sheetFor.value = null
             watchOpen -> AppState.watchOpen.value = false
             searchOpen -> AppState.searchOpen.value = false
@@ -81,6 +83,7 @@ fun MushahadApp(landscape: MutableState<Boolean>) {
         }
 
         if (sheetFor != null) ItemSheet()
+        PlayerSettingsPanel()
     }
 }
 
