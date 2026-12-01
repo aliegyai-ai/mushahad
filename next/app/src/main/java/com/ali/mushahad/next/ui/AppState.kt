@@ -27,6 +27,12 @@ object AppState {
     /** Playlist page on top: a local playlist id, or a YouTube playlist (null = closed). */
     val playlistOpen = mutableStateOf<PlaylistRef?>(null)
 
+    /** Goes up every time you come back to the app. */
+    val resumeTick = mutableStateOf(0)
+
+    /** When the home feed last finished loading (for the automatic refresh). */
+    var homeLoadedAt = 0L
+
     /** «تنزيل» panel for this video. */
     val downloadFor = mutableStateOf<Vid?>(null)
 

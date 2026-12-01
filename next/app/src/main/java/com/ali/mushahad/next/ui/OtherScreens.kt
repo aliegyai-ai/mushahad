@@ -293,6 +293,22 @@ fun YouScreen() {
         item { Section("التشغيل", 0) }
         item { SettingSwitch("التشغيل في الخلفية", "الصوت يكمّل لما تقفل الشاشة أو تفتح تطبيق تاني، والتحكم من الإشعارات", Store.backgroundPlay.value) { Store.setBackgroundPlay(context, it) } }
         item { SettingSwitch("صورة جوه صورة", "لما تخرج من التطبيق والفيديو شغال، يفضل في شباك صغير فوق أي حاجة", Store.pip.value) { Store.setPip(context, it) } }
+        item {
+            var confirm by remember { mutableStateOf(false) }
+            Row(Modifier.fillMaxWidth().clickable { confirm = true }.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("امسح اللي التطبيق اتعلمه عني", style = G.t(14, FontWeight.SemiBold))
+                    Text("الاقتراحات ترجع تبدأ من الأول (اشتراكاتك وسجلك مش هيتمسحوا)", style = G.t(12, color = G.muted))
+                }
+                if (confirm) {
+                    Text("تأكيد", style = G.t(13, FontWeight.Bold, G.accentInk, 1.2f),
+                        modifier = Modifier.clip(RoundedCornerShape(14.dp)).background(Color(0xFFFF8A8A)).clickable {
+                            com.ali.mushahad.next.data.Taste.reset(); confirm = false
+                            android.widget.Toast.makeText(context, "اتمسح. الاقتراحات هتتعلّم من جديد", android.widget.Toast.LENGTH_SHORT).show()
+                        }.padding(horizontal = 12.dp, vertical = 6.dp))
+                }
+            }
+        }
         item { SettingSwitch("تشغيل تلقائي", "لما الفيديو يخلص، اللي بعده يشتغل لوحده", Store.autoplay.value) { Store.setAutoplay(context, it) } }
         item {
             val previewWifi by Store.previewOnWifiOnly
@@ -346,6 +362,7 @@ fun ItemSheet() {
                     context.startActivity(android.content.Intent.createChooser(android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain").putExtra(android.content.Intent.EXTRA_TEXT, v.url), "مشاركة"))
                 },
                 Triple(Ic.NOT_INTERESTED, "مش مهتم بالفيديو ده") {
+                    com.ali.mushahad.next.data.Taste.notInterested(v)
                     AppState.homeEntries.value = AppState.homeEntries.value.filterNot { it is com.ali.mushahad.next.data.FeedEntry.Video && it.vid.url == v.url }
                 }
             )

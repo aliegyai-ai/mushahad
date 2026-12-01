@@ -30,6 +30,7 @@ class App : Application(), SingletonImageLoader.Factory {
         NewPipe.init(Net.downloader, Localization("ar", "EG"), ContentCountry("EG"))
         Store.init(this)
         com.ali.mushahad.next.data.Downloads.init(this)
+        com.ali.mushahad.next.data.Taste.init(this)
     }
 
     override fun newImageLoader(context: PlatformContext): ImageLoader =

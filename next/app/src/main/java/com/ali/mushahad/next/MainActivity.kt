@@ -56,6 +56,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        com.ali.mushahad.next.ui.AppState.resumeTick.value++
         // connecting starts the playback service, which keeps the sound alive in the background
         if (controller == null) {
             controller = MediaController.Builder(this, SessionToken(this, ComponentName(this, PlaybackService::class.java))).buildAsync()

@@ -44,9 +44,19 @@ object Store {
 
     fun isSubscribed(url: String) = url.isNotBlank() && subscriptions.any { sameChannel(it.url, url) }
 
+    /** Replaces a subscription's details (picture/name/real link) keeping its place. */
+    fun updateChannel(oldUrl: String, updated: Channel) {
+        val i = subscriptions.indexOfFirst { sameChannel(it.url, oldUrl) }
+        if (i < 0) return
+        val dup = subscriptions.indexOfFirst { sameChannel(it.url, updated.url) }
+        if (dup >= 0 && dup != i) { subscriptions.removeAt(i); return } // the same channel was already there
+        subscriptions[i] = updated
+        save("subscriptions.json", subscriptions.map { it.toJson() })
+    }
+
     fun toggleSubscription(channel: Channel) {
         val existing = subscriptions.indexOfFirst { sameChannel(it.url, channel.url) }
-        if (existing >= 0) subscriptions.removeAt(existing) else subscriptions.add(0, channel)
+        if (existing >= 0) subscriptions.removeAt(existing) else { subscriptions.add(0, channel); Taste.subscribed(channel.url) }
         save("subscriptions.json", subscriptions.map { it.toJson() })
     }
 
@@ -85,7 +95,7 @@ object Store {
     }
 
     fun toggleSaved(vid: Vid) {
-        if (!saved.removeAll { it.url == vid.url }) saved.add(0, vid)
+        if (!saved.removeAll { it.url == vid.url }) { saved.add(0, vid); Taste.savedOrListed(vid) }
         save("saved.json", saved.map { it.toJson() })
     }
 
@@ -120,7 +130,7 @@ object Store {
         if (i < 0) return
         val p = playlists[i]
         playlists[i] = if (p.items.any { it.url == vid.url }) p.copy(items = p.items.filterNot { it.url == vid.url })
-        else p.copy(items = p.items + vid)
+        else { Taste.savedOrListed(vid); p.copy(items = p.items + vid) }
         savePlaylists()
     }
 

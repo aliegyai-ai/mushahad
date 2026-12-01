@@ -171,20 +171,36 @@ object Repo {
      * feed as soon as the quick sources (trending + "because you watched") are in, so the
      * page fills in a few seconds instead of waiting for the slowest channel.
      */
+    /**
+     * Builds the home feed the way YouTube does, from what the app learned about you:
+     *  - new uploads from your channels since you last opened the app come first
+     *  - your channels' latest videos, more from the channels you watch most
+     *  - «related» videos of the videos you clearly enjoyed (YouTube's own suggestions)
+     *  - a little of what's trending in Egypt for variety
+     * Each video gets a score (freshness + how much you like the channel + where it came from
+     * + a small random nudge so the page changes every refresh); then the page is spread out
+     * so one channel doesn't take over. Shorts come only from channels you chose or watch.
+     */
     suspend fun home(onPartial: (Home) -> Unit = {}): Home = withContext(Dispatchers.IO) {
         coroutineScope {
             val gate = Semaphore(6)
-            val subs = Store.subscriptions.toList().shuffled().take(30)
+            val allSubs = Store.subscriptions.toList()
+            // favourite channels every time + a rotating handful of the others
+            val ranked = allSubs.sortedByDescending { Taste.channelScore(it.url) }
+            val favs = ranked.take(28)
+            val subs = (favs + (ranked.drop(28).shuffled().take(14))).distinctBy { it.url }
             val history = Store.history.toList()
             val watched = history.map { it.url }.toHashSet()
+            val since = Taste.lastHomeSeen
 
             val trending = async { safe(emptyList()) { trending() } }
-            val related = history.filter { !it.isShort }.take(6).map { v ->
+            val seeds = Taste.pickSeeds(8).ifEmpty { history.filter { !it.isShort }.take(6) }
+            val related = seeds.map { v ->
                 async {
                     gate.withPermit {
                         safe(emptyList()) {
                             streamInfo(v.url).relatedItems.filterIsInstance<StreamInfoItem>()
-                                .map { Vid.from(it) }.filter { !it.isShort && !it.isLive }.take(8)
+                                .map { Vid.from(it) }.filter { !it.isShort && !it.isLive }.take(10)
                         }
                     }
                 }
@@ -193,38 +209,34 @@ object Repo {
                 async { gate.withPermit { safe(emptyList()) { latestFromChannel(ch) } } }
             }
 
-            // Shorts only come from channels you chose or watch — never from a random
-            // "#shorts" search, which brought in unsuitable content.
             val historyChannels = history.filter { it.channelUrl.isNotBlank() }
                 .map { Channel(it.channelUrl, it.channel, it.avatar) }
-            val firstChannels = (subs.take(12) + historyChannels).distinctBy { it.url }.take(16)
+            val firstChannels = (favs.take(12) + historyChannels).distinctBy { it.url }
+                .filter { !Taste.disliked(it.url) }.take(16)
             val shortsFromChannels = firstChannels.map { ch ->
                 async { gate.withPermit { safe(emptyList()) { shortsFromChannel(ch) } } }
             }
 
+            fun ok(v: Vid) = v.url !in watched && !Taste.isHidden(v.url) && !Taste.disliked(v.channelUrl) && isClean(v)
+
             // ---- quick first feed ----
             launch {
-                val quick = withTimeoutOrNull(7_000) {
-                    val t = clean(trending.await())
-                    val r = clean(interleave(related.map { it.await() }))
-                    t to r
+                withTimeoutOrNull(7_000) {
+                    trending.await(); related.forEach { it.await() }
                 }
-                val t = quick?.first ?: (if (trending.isCompleted) clean(trending.await()) else emptyList())
-                val r = quick?.second ?: clean(interleave(related.filter { it.isCompleted }.map { it.await() }))
-                val subsDone = clean(subsVideos.filter { it.isCompleted }.flatMap { it.await() }.filter { !it.isShort })
-                val shortsDone = clean(interleave(shortsFromChannels.filter { it.isCompleted }.map { it.await() }))
-                    .distinctBy { it.url }.filter { it.url !in watched }
-                val partial = mix(r, subsDone, t, shortsDone, watched)
+                val t = if (trending.isCompleted) trending.await() else emptyList()
+                val r = related.filter { it.isCompleted }.flatMap { it.await() }
+                val sv = subsVideos.filter { it.isCompleted }.flatMap { it.await() }.filter { !it.isShort }
+                val sh = interleave(shortsFromChannels.filter { it.isCompleted }.map { it.await() })
+                val partial = rank(sv, r, t, sh.filter(::ok), since, ::ok)
                 if (partial.entries.size >= 4) onPartial(partial)
             }
 
-            val subsList = clean(subsVideos.awaitAll().flatten().filter { !it.isShort })
-            val relatedList = clean(interleave(related.awaitAll()))
-            val trendingList = clean(trending.await())
+            val subsList = subsVideos.awaitAll().flatten().filter { !it.isShort }
+            val relatedList = related.awaitAll().flatten()
+            val trendingList = trending.await()
             var shortsRaw = interleave(shortsFromChannels.awaitAll())
             if (shortsRaw.size < 8) {
-                // new user with no subscriptions/history: Shorts from the channels of
-                // Egypt's trending videos
                 val fromTrending = trendingList.filter { it.channelUrl.isNotBlank() }
                     .map { Channel(it.channelUrl, it.channel, it.avatar) }
                     .distinctBy { it.url }.filter { c -> firstChannels.none { it.url == c.url } }.take(8)
@@ -232,32 +244,56 @@ object Repo {
                     async { gate.withPermit { safe(emptyList()) { shortsFromChannel(ch) } } }
                 }.awaitAll())
             }
-            val shortsList = clean(shortsRaw).distinctBy { it.url }.filter { it.url !in watched }
-            mix(relatedList, subsList, trendingList, shortsList, watched)
+            val shortsList = shortsRaw.filter(::ok).distinctBy { it.url }.shuffled()
+            rank(subsList, relatedList, trendingList, shortsList, since, ::ok)
         }
     }
 
-    /** Mixes videos (related, subscription, related, subscription, trending …) with a grid of 4 Shorts after the 1st video and every 4 after. */
-    private fun mix(related: List<Vid>, subs: List<Vid>, trending: List<Vid>, shorts: List<Vid>, watched: Set<String>): Home {
-        val seen = HashSet<String>(watched)
-        val iters = mapOf('r' to related.iterator(), 's' to subs.iterator(), 't' to trending.iterator())
-        val videos = ArrayList<Vid>()
-        var progress = true
-        while (progress && videos.size < 80) {
-            progress = false
-            for (k in "rsrst") {
-                val it = iters.getValue(k)
-                while (it.hasNext()) {
-                    val v = it.next()
-                    if (seen.add(v.url)) { videos.add(v); progress = true; break }
-                }
-            }
+    private fun rank(subs: List<Vid>, related: List<Vid>, trending: List<Vid>, shorts: List<Vid>, since: Long, ok: (Vid) -> Boolean): Home {
+        val now = System.currentTimeMillis()
+        val rnd = java.util.Random()
+        data class S(val v: Vid, val score: Double, val fresh: Boolean)
+        val subsKeys = Store.subscriptions.map { Store.channelKey(it.url) }.toHashSet()
+        val relCount = HashMap<String, Int>()
+        related.forEach { relCount[it.url] = (relCount[it.url] ?: 0) + 1 }
+
+        fun ageHours(v: Vid) = if (v.published > 0) (now - v.published) / 3_600_000.0 else 72.0
+        fun score(v: Vid, source: Double): Double {
+            val freshness = 3.0 * Math.exp(-ageHours(v) / 60.0)          // newer = higher, halves in ~2 days
+            val ch = Taste.channelScore(v.channelUrl).coerceIn(-10.0, 30.0) / 6.0
+            val subBonus = if (Store.channelKey(v.channelUrl) in subsKeys) 0.8 else 0.0
+            val agreed = ((relCount[v.url] ?: 1) - 1) * 0.6               // suggested by several things you liked
+            return source + freshness + ch + subBonus + agreed + rnd.nextDouble() * 1.2
         }
+
+        val pool = LinkedHashMap<String, S>()
+        fun add(v: Vid, source: Double) {
+            if (v.url.isBlank() || !ok(v)) return
+            val fresh = since > 0 && v.published > since && Store.channelKey(v.channelUrl) in subsKeys
+            val sc = score(v, source) + if (fresh) 2.5 else 0.0
+            val old = pool[v.url]
+            if (old == null || old.score < sc) pool[v.url] = S(v, sc, fresh)
+        }
+        subs.forEach { add(it, 1.0) }
+        related.forEach { add(it, 1.2) }
+        trending.forEach { add(it, -0.3) }
+
+        // «new since last time» first (newest first), then the rest by score, spread out by channel
+        val newOnes = pool.values.filter { it.fresh }.sortedByDescending { it.v.published }.take(6).map { it.v }
+        val rest = pool.values.filter { !it.fresh }.sortedByDescending { it.score }.map { it.v }
+        val ordered = ArrayList<Vid>(newOnes)
+        val waiting = ArrayList(rest)
+        while (waiting.isNotEmpty() && ordered.size < 90) {
+            val recent = ordered.takeLast(3).map { Store.channelKey(it.channelUrl) }
+            val i = waiting.indexOfFirst { Store.channelKey(it.channelUrl) !in recent }.let { if (it < 0) 0 else it }
+            ordered.add(waiting.removeAt(i))
+        }
+
         val entries = ArrayList<FeedEntry>()
         var shortIndex = 0
-        videos.forEachIndexed { i, v ->
+        ordered.forEachIndexed { i, v ->
             entries.add(FeedEntry.Video(v))
-            if ((i == 0 || i % 4 == 0) && shortIndex + 4 <= shorts.size) {
+            if ((i == 1 || (i > 1 && (i - 1) % 5 == 0)) && shortIndex + 4 <= shorts.size) {
                 entries.add(FeedEntry.Shorts(shorts.subList(shortIndex, shortIndex + 4)))
                 shortIndex += 4
             }
@@ -265,10 +301,29 @@ object Repo {
         return Home(entries, shorts)
     }
 
+    /** Fills in pictures/names of channels added from a file (they arrive with a link only). */
+    suspend fun fillMissingChannelInfo(max: Int = 30) = withContext(Dispatchers.IO) {
+        coroutineScope {
+            val gate = Semaphore(3)
+            Store.subscriptions.toList().filter { it.avatar.isBlank() }.take(max).map { ch ->
+                async {
+                    gate.withPermit {
+                        safe(Unit) {
+                            val info = org.schabi.newpipe.extractor.channel.ChannelInfo.getInfo(yt, ch.url)
+                            val updated = Channel(info.url ?: ch.url, info.name?.ifBlank { null } ?: ch.name, Vid.best(info.avatars))
+                            kotlinx.coroutines.withContext(Dispatchers.Main) { Store.updateChannel(ch.url, updated) }
+                        }
+                    }
+                }
+            }.awaitAll()
+        }
+    }
+
     suspend fun subscriptionsFeed(): List<Vid> = withContext(Dispatchers.IO) {
         coroutineScope {
-            val gate = Semaphore(5)
-            Store.subscriptions.toList().take(60).map { ch ->
+            val gate = Semaphore(6)
+            // channels you watch most first, so their new videos are always in
+            Store.subscriptions.toList().sortedByDescending { Taste.channelScore(it.url) }.take(80).map { ch ->
                 async { gate.withPermit { safe(emptyList()) { latestFromChannel(ch) } } }
             }.awaitAll().flatten().filter { !it.isShort }
         }

@@ -215,7 +215,7 @@ private fun ActionPills(vid: Vid, info: StreamInfo?) {
     val dl = com.ali.mushahad.next.data.Downloads.anyFor(vid.url)
     val pills = listOf(
         P(Ic.MUSIC_OFF, "بدون موسيقى", noMusic) { Store.setNoMusic(context, !noMusic) },
-        P(Ic.LIKE, info?.likeCount?.takeIf { it >= 0 }?.let { fmtCount(it) } ?: "أعجبني", liked) { Store.toggleLike(vid.url) },
+        P(Ic.LIKE, info?.likeCount?.takeIf { it >= 0 }?.let { fmtCount(it) } ?: "أعجبني", liked) { if (!liked) com.ali.mushahad.next.data.Taste.liked(vid); Store.toggleLike(vid.url) },
         P(Ic.DOWNLOAD, when (dl?.state) { "done" -> "متنزّل"; null -> "تنزيل"; "failed" -> "تنزيل"; else -> "بيتنزّل ${((dl?.progress ?: 0f) * 100).toInt()}%" }, dl?.state == "done") {
             if (dl?.state == "done") AppState.downloadsOpen.value = true else AppState.downloadFor.value = vid
         },

@@ -123,7 +123,11 @@ fun HomeScreen() {
                 if (AppState.homeEntries.value.isEmpty() || shownPartial || userAsked || atTop) show(home)
                 else pending = home // offer it with the «فيديوهات جديدة» pill instead
                 AppState.homeLoaded.value = true
-                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { Store.saveHome(home.entries, home.shorts) }
+                AppState.homeLoadedAt = System.currentTimeMillis()
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    Store.saveHome(home.entries, home.shorts)
+                    com.ali.mushahad.next.data.Taste.markHomeSeen()
+                }
             } catch (e: Exception) {
                 android.util.Log.e("Home", "load failed", e)
             } finally {
@@ -143,6 +147,21 @@ fun HomeScreen() {
             }
             load()
         }
+    }
+    // the home page refreshes itself: every 30 minutes while open, and when you come back
+    // to the app after 10+ minutes (never jumps the page you're reading — see the pill)
+    LaunchedEffect(Unit) {
+        while (true) {
+            kotlinx.coroutines.delay(60_000)
+            if (System.currentTimeMillis() - AppState.homeLoadedAt > 30 * 60_000L) load()
+        }
+    }
+    LaunchedEffect(AppState.resumeTick.value) {
+        if (AppState.homeLoadedAt > 0 && System.currentTimeMillis() - AppState.homeLoadedAt > 10 * 60_000L) load()
+    }
+    // channels added from a file have no picture yet: fetch them quietly
+    LaunchedEffect(Store.subscriptions.size) {
+        try { Repo.fillMissingChannelInfo(40) } catch (_: Exception) { }
     }
 
     // ---- autoplay preview of the video in the middle of the screen ----

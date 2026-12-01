@@ -131,6 +131,7 @@ object Players {
     fun main(context: Context): ExoPlayer = mainPlayer ?: build(context).also { p ->
         mainPlayer = p
         appContext = context.applicationContext
+        handler.postDelayed(tracker, 5000)
         // keep playing with the screen off; pause for calls / other apps' sound
         p.setWakeMode(C.WAKE_MODE_NETWORK)
         p.setAudioAttributes(
@@ -142,7 +143,7 @@ object Players {
 
             override fun onPlaybackStateChanged(state: Int) {
                 if (state == Player.STATE_READY) mainError.value = null
-                if (state == Player.STATE_ENDED) playNext()
+                if (state == Player.STATE_ENDED) { commitWatch(ended = true); playNext() }
             }
         })
     }
@@ -296,9 +297,46 @@ object Players {
     }
 
     /** Plays a finished download. Returns false if there is none (or its files are gone). */
+    // ---- how much of each video you watched (teaches the home page your taste) ----
+
+    private var trackVid: Vid? = null
+    private var trackMax = 0L
+    private var trackDur = 0L
+
+    private fun startTracking(vid: Vid) {
+        commitWatch()
+        trackVid = vid; trackMax = 0L; trackDur = 0L
+    }
+
+    private fun commitWatch(ended: Boolean = false) {
+        val v = trackVid ?: return
+        val p = mainPlayer
+        if (p != null) {
+            trackMax = maxOf(trackMax, p.currentPosition)
+            if (p.duration > 0) trackDur = p.duration
+        }
+        val dur = if (trackDur > 0) trackDur else v.duration * 1000
+        val frac = if (ended) 1.0 else if (dur > 0) trackMax.toDouble() / dur else 0.0
+        com.ali.mushahad.next.data.Taste.watched(v, trackMax / 1000, frac)
+        trackVid = null
+    }
+
+    private val tracker = object : Runnable {
+        override fun run() {
+            mainPlayer?.let { p ->
+                if (trackVid != null) {
+                    trackMax = maxOf(trackMax, p.currentPosition)
+                    if (p.duration > 0) trackDur = p.duration
+                }
+            }
+            handler.postDelayed(this, 5000)
+        }
+    }
+
     fun playOffline(context: Context, vid: Vid): Boolean {
         val d = com.ali.mushahad.next.data.Downloads.doneFor(vid.url) ?: return false
         val player = main(context)
+        startTracking(vid)
         val meta = androidx.media3.common.MediaMetadata.Builder()
             .setTitle(vid.title).setArtist(vid.channel).setDisplayTitle(vid.title)
             .apply { if (vid.thumb.isNotBlank()) setArtworkUri(android.net.Uri.parse(vid.thumb)) }
@@ -333,6 +371,7 @@ object Players {
         lastInfo = info
         fallbackStep = 0
         mainError.value = null
+        startTracking(vid)
         pickUpNext(info)
         chosenQuality.value = null
         chosenCaption.value = null
@@ -355,6 +394,7 @@ object Players {
     }
 
     fun stopMain() {
+        commitWatch()
         watchToken++
         clearQueue()
         upNext.value = null
