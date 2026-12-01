@@ -45,6 +45,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -237,6 +238,25 @@ fun YouScreen() {
                 )
             }
         }
+        item {
+            val dls = com.ali.mushahad.next.data.Downloads.list
+            val running = dls.count { it.state == "running" || it.state == "queued" }
+            Row(
+                Modifier.padding(horizontal = 12.dp, vertical = 6.dp).fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(G.surface)
+                    .clickable { AppState.downloadsOpen.value = true }.padding(14.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(Ic.of(Ic.DOWNLOAD), null, tint = G.accent, modifier = Modifier.size(24.dp))
+                Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                    Text("التنزيلات", style = G.t(15, FontWeight.Bold))
+                    Text(
+                        if (running > 0) "بيتنزّل $running دلوقتي" else "${dls.count { it.state == "done" }} فيديو تتفرج عليه من غير نت",
+                        style = G.t(12, color = G.muted)
+                    )
+                }
+                Icon(Ic.of(Ic.BACK), null, tint = G.muted, modifier = Modifier.size(18.dp).graphicsLayer { rotationZ = 180f })
+            }
+        }
         item { Section("قوايم التشغيل", Store.playlists.size) }
         item {
             LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -319,6 +339,9 @@ fun ItemSheet() {
                 Triple(Ic.MUSIC_OFF, "تشغيل بدون موسيقى") { Store.setNoMusic(context, true); openVideo(v) },
                 Triple(Ic.SAVE, if (Store.isSaved(v.url)) "شيله من المحفوظة" else "حفظ") { Store.toggleSaved(v) },
                 Triple(Ic.PLAYLIST, "أضف لقايمة تشغيل") { AppState.addToPlaylist.value = v },
+                Triple(Ic.DOWNLOAD, if (com.ali.mushahad.next.data.Downloads.doneFor(v.url) != null) "متنزّل ✓ (افتح التنزيلات)" else "تنزيل") {
+                    if (com.ali.mushahad.next.data.Downloads.doneFor(v.url) != null) AppState.downloadsOpen.value = true else AppState.downloadFor.value = v
+                },
                 Triple(Ic.SHARE, "مشاركة") {
                     context.startActivity(android.content.Intent.createChooser(android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain").putExtra(android.content.Intent.EXTRA_TEXT, v.url), "مشاركة"))
                 },

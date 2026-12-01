@@ -38,6 +38,20 @@ class MainActivity : ComponentActivity() {
         }
         landscape.value = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
         Players.main(this) // the session wraps this player
+        handle(intent)
+    }
+
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        handle(intent)
+    }
+
+    /** The download notification opens the downloads page. */
+    private fun handle(intent: android.content.Intent?) {
+        if (intent?.getBooleanExtra("openDownloads", false) == true) {
+            com.ali.mushahad.next.ui.AppState.downloadsOpen.value = true
+            com.ali.mushahad.next.ui.AppState.watchOpen.value = false
+        }
     }
 
     override fun onStart() {

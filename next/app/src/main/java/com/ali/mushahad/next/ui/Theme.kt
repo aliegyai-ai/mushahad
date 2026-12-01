@@ -81,6 +81,8 @@ object Ic {
     const val SAVE = "M6 3h12v18l-6-4-6 4z"
     const val SHARE = "M14 5l7 7-7 7M21 12H9a6 6 0 0 0-6 6"
     const val DOWNLOAD = "M12 4v11M7 10l5 5 5-5M5 20h14"
+    const val MUSIC = "M9 18V5l11-2v13M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM20 16a3 3 0 1 1-6 0 3 3 0 0 1 6 0z"
+    const val REFRESH = "M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"
     const val MUSIC_OFF = "M9 18V5l11-2v13M6 21a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM3 3l18 18"
     const val HISTORY = "M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5M12 7v5l3 3"
     const val PLAYLIST = "M4 6h12M4 12h12M4 18h7M17 14v6l5-3z"

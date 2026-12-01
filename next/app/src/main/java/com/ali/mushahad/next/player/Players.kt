@@ -103,6 +103,10 @@ object Players {
     fun playVid(vid: Vid) {
         val ctx = appContext ?: return
         nowPlaying.value = vid
+        if (playOffline(ctx, vid)) {
+            com.ali.mushahad.next.data.Store.addHistory(vid)
+            return
+        }
         scope.launch {
             try {
                 val info = com.ali.mushahad.next.data.Repo.streamInfo(vid.url)
@@ -169,6 +173,10 @@ object Players {
 
     /** Try simpler streams before giving up: 480p, then the single muxed (360p) file. */
     private fun fallBack(p: ExoPlayer) {
+        if (loadedUrl != null && com.ali.mushahad.next.data.Downloads.doneFor(loadedUrl!!) != null) {
+            mainError.value = "الملف المتنزّل فيه مشكلة. امسحه من التنزيلات ونزّله تاني."
+            return
+        }
         val info = lastInfo ?: return
         fallbackStep++
         val src = when (fallbackStep) {
@@ -269,8 +277,59 @@ object Players {
     private fun progressive(url: String, meta: androidx.media3.common.MediaMetadata? = null): MediaSource =
         ProgressiveMediaSource.Factory(dataSource).createMediaSource(item(url, meta))
 
+    // ---- downloaded videos play from the phone (no internet needed) ----
+
+    private val fileSource by lazy {
+        androidx.media3.datasource.DefaultDataSource.Factory(appContext!!)
+    }
+
+    private fun local(path: String, meta: androidx.media3.common.MediaMetadata?): MediaSource =
+        ProgressiveMediaSource.Factory(fileSource).createMediaSource(item(android.net.Uri.fromFile(java.io.File(path)).toString(), meta))
+
+    private fun offlineSource(d: com.ali.mushahad.next.data.Download, meta: androidx.media3.common.MediaMetadata?): MediaSource? {
+        val a = java.io.File(d.audioFile)
+        if (!a.exists()) return null
+        if (d.audioOnly) return local(d.audioFile, meta)
+        val v = java.io.File(d.videoFile)
+        if (!v.exists()) return null
+        return MergingMediaSource(true, local(d.videoFile, meta), local(d.audioFile, null))
+    }
+
+    /** Plays a finished download. Returns false if there is none (or its files are gone). */
+    fun playOffline(context: Context, vid: Vid): Boolean {
+        val d = com.ali.mushahad.next.data.Downloads.doneFor(vid.url) ?: return false
+        val player = main(context)
+        val meta = androidx.media3.common.MediaMetadata.Builder()
+            .setTitle(vid.title).setArtist(vid.channel).setDisplayTitle(vid.title)
+            .apply { if (vid.thumb.isNotBlank()) setArtworkUri(android.net.Uri.parse(vid.thumb)) }
+            .build()
+        val src = offlineSource(d, meta) ?: return false
+        currentMeta = meta
+        lastInfo = null
+        fallbackStep = 0
+        mainError.value = null
+        chosenQuality.value = null
+        chosenCaption.value = null
+        player.setPlaybackSpeed(speed.value)
+        pauseAllExcept(player)
+        nowPlaying.value = vid
+        loadedUrl = vid.url
+        player.setMediaSource(src)
+        player.prepare()
+        player.playWhenReady = true
+        return true
+    }
+
+    /** Is what's playing now a download (so quality/fallback don't apply)? */
+    fun playingOffline() = loadedUrl != null && lastInfo == null && com.ali.mushahad.next.data.Downloads.doneFor(loadedUrl!!) != null
+
     fun playMain(context: Context, vid: Vid, info: StreamInfo) {
         val player = main(context)
+        if (com.ali.mushahad.next.data.Downloads.doneFor(vid.url) != null && playOffline(context, vid)) {
+            lastInfo = info // keep details for «التالي»; picture & sound still come from the phone
+            pickUpNext(info)
+            return
+        }
         lastInfo = info
         fallbackStep = 0
         mainError.value = null
@@ -342,6 +401,7 @@ object Players {
 
     private fun reloadKeepingPosition() {
         val p = mainPlayer ?: return
+        if (loadedUrl != null && com.ali.mushahad.next.data.Downloads.doneFor(loadedUrl!!) != null) return
         val info = lastInfo ?: return
         val q = chosenQuality.value
         val base = (if (q == null) mediaSource(info, maxHeight = mainMaxHeight, meta = currentMeta) else mediaSource(info, maxHeight = q, allowHls = false, meta = currentMeta)) ?: return

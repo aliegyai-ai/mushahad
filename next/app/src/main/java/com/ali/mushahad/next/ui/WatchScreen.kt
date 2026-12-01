@@ -64,6 +64,10 @@ fun WatchScreen(landscape: Boolean) {
     }
 
     LaunchedEffect(vid.url) {
+        // downloaded: start right away from the phone, details load if there's internet
+        if (Players.loadedUrl != vid.url && com.ali.mushahad.next.data.Downloads.doneFor(vid.url) != null) {
+            if (Players.playOffline(context, vid)) Store.addHistory(vid)
+        }
         try {
             val loaded = Repo.streamInfo(vid.url)
             info = loaded
@@ -73,7 +77,8 @@ fun WatchScreen(landscape: Boolean) {
             }
             Store.addHistory(full)
         } catch (e: Exception) {
-            error = e.message ?: "خطأ"
+            // no internet but the video is downloaded: that's fine, no error box
+            if (com.ali.mushahad.next.data.Downloads.doneFor(vid.url) == null) error = e.message ?: "خطأ"
         }
         try { comments = Repo.comments(vid.url) } catch (_: Exception) { }
     }
@@ -91,7 +96,7 @@ fun WatchScreen(landscape: Boolean) {
             Box(Modifier.statusBarsPadding().fillMaxWidth().aspectRatio(16f / 9f).background(Color.Black)) {
                 Img(vid.thumb, Modifier.fillMaxSize())
                 PlayerSurface(player, Modifier.fillMaxSize())
-                if (info == null && error == null) {
+                if (info == null && error == null && com.ali.mushahad.next.data.Downloads.doneFor(vid.url) == null) {
                     CircularProgressIndicator(color = G.accent, modifier = Modifier.align(Alignment.Center).size(40.dp))
                 }
                 PlayerControls(player, landscape = false, onMinimize = { AppState.watchOpen.value = false }, modifier = Modifier.fillMaxSize())
@@ -207,9 +212,13 @@ private fun ActionPills(vid: Vid, info: StreamInfo?) {
     val saved = Store.isSaved(vid.url)
     val noMusic by Store.noMusic
     data class P(val path: String, val label: String, val on: Boolean, val tap: () -> Unit)
+    val dl = com.ali.mushahad.next.data.Downloads.anyFor(vid.url)
     val pills = listOf(
         P(Ic.MUSIC_OFF, "بدون موسيقى", noMusic) { Store.setNoMusic(context, !noMusic) },
         P(Ic.LIKE, info?.likeCount?.takeIf { it >= 0 }?.let { fmtCount(it) } ?: "أعجبني", liked) { Store.toggleLike(vid.url) },
+        P(Ic.DOWNLOAD, when (dl?.state) { "done" -> "متنزّل"; null -> "تنزيل"; "failed" -> "تنزيل"; else -> "بيتنزّل ${((dl?.progress ?: 0f) * 100).toInt()}%" }, dl?.state == "done") {
+            if (dl?.state == "done") AppState.downloadsOpen.value = true else AppState.downloadFor.value = vid
+        },
         P(Ic.SHARE, "مشاركة", false) {
             context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, vid.title + "\n" + vid.url), "مشاركة"))
         },

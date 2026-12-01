@@ -60,12 +60,18 @@ fun MushahadApp(landscape: MutableState<Boolean>) {
     val channelOpen by AppState.channelOpen
     val playlistOpen by AppState.playlistOpen
     val addTo by AppState.addToPlaylist
-    BackHandler(enabled = playerMenu || addTo != null || sheetFor != null || watchOpen || playlistOpen != null || channelOpen != null || searchOpen || tab != Tab.HOME) {
+    val dlFor by AppState.downloadFor
+    val dlList by AppState.downloadList
+    val downloadsOpen by AppState.downloadsOpen
+    BackHandler(enabled = playerMenu || addTo != null || dlFor != null || dlList != null || sheetFor != null || watchOpen || downloadsOpen || playlistOpen != null || channelOpen != null || searchOpen || tab != Tab.HOME) {
         when {
             playerMenu -> AppState.playerMenu.value = false
             addTo != null -> AppState.addToPlaylist.value = null
+            dlFor != null -> AppState.downloadFor.value = null
+            dlList != null -> AppState.downloadList.value = null
             sheetFor != null -> AppState.sheetFor.value = null
             watchOpen -> AppState.watchOpen.value = false
+            downloadsOpen -> AppState.downloadsOpen.value = false
             playlistOpen != null -> AppState.playlistOpen.value = null
             channelOpen != null -> AppState.channelOpen.value = null
             searchOpen -> AppState.searchOpen.value = false
@@ -123,6 +129,11 @@ fun MushahadApp(landscape: MutableState<Boolean>) {
                     if (playlistOpen != null) lastP = playlistOpen
                     lastP?.let { androidx.compose.runtime.key(it.localId ?: it.remote?.url) { PlaylistScreen(it) } }
                 }
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = downloadsOpen,
+                    enter = fadeIn(tween(180)) + androidx.compose.animation.slideInHorizontally(tween(260)) { -it / 4 },
+                    exit = fadeOut(tween(160)) + androidx.compose.animation.slideOutHorizontally(tween(200)) { -it / 4 }
+                ) { DownloadsScreen() }
             }
             if (!(watchOpen && isLandscape)) BottomBar(tab)
         }
@@ -142,6 +153,8 @@ fun MushahadApp(landscape: MutableState<Boolean>) {
 
         if (sheetFor != null) ItemSheet()
         AddToPlaylistPanel()
+        DownloadPanel()
+        DownloadListPanel()
         if (AppState.newPlaylist.value) {
             NameInputPanel("قايمة جديدة", "", "إنشاء", onClose = { AppState.newPlaylist.value = false }) { name ->
                 val p = com.ali.mushahad.next.data.Store.createPlaylist(name)
@@ -179,6 +192,7 @@ private fun BottomBar(current: Tab) {
                         AppState.watchOpen.value = false
                         AppState.channelOpen.value = null
                         AppState.playlistOpen.value = null
+                        AppState.downloadsOpen.value = false
                     }.padding(vertical = 4.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {

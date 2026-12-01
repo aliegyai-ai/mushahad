@@ -135,6 +135,10 @@ fun PlaylistScreen(ref: PlaylistRef) {
                                 playQueue(items.shuffled(), 0, title)
                             }
                         }
+                        Spacer(Modifier.height(10.dp))
+                        BigButton(Ic.DOWNLOAD, "تنزيل الكل", primary = false, enabled = items.isNotEmpty(), modifier = Modifier.fillMaxWidth()) {
+                            AppState.downloadList.value = title to items
+                        }
                         if (remote != null) {
                             Spacer(Modifier.height(10.dp))
                             val saved = Store.isPlaylistSaved(remote.url)

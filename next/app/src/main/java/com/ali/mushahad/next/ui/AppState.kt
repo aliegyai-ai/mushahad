@@ -27,6 +27,15 @@ object AppState {
     /** Playlist page on top: a local playlist id, or a YouTube playlist (null = closed). */
     val playlistOpen = mutableStateOf<PlaylistRef?>(null)
 
+    /** «تنزيل» panel for this video. */
+    val downloadFor = mutableStateOf<Vid?>(null)
+
+    /** «تنزيل الكل» panel: playlist name and its videos. */
+    val downloadList = mutableStateOf<Pair<String, List<Vid>>?>(null)
+
+    /** Downloads page open. */
+    val downloadsOpen = mutableStateOf(false)
+
     /** «قايمة جديدة» name box (from «أنت»). */
     val newPlaylist = mutableStateOf(false)
 
