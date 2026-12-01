@@ -82,7 +82,8 @@ fun FloatingMiniPlayer() {
         }
     }
 
-    BoxWithConstraints(Modifier.fillMaxSize()) {
+    // AbsoluteAlignment: in Arabic (RTL) a plain TopStart is the top-RIGHT corner, which pushed the card off-screen
+    BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = androidx.compose.ui.AbsoluteAlignment.TopLeft) {
         val w = 208.dp
         val h = w * 9f / 16f
         val margin = 12.dp
