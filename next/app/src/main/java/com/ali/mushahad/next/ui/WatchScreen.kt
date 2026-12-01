@@ -154,7 +154,7 @@ fun WatchScreen(landscape: Boolean) {
                 }
                 item { Text("التالي", style = G.t(15, FontWeight.Bold)) }
                 val related = info?.relatedItems?.filterIsInstance<StreamInfoItem>()?.map { Vid.from(it) }?.filter(Repo::isClean) ?: emptyList()
-                items(related, key = { "r:" + it.url }) { r -> RelatedRow(r) }
+                items(related.uniq(), key = { "r:" + it.url }) { r -> RelatedRow(r) }
                 if (info == null && error == null) items(4) { RelatedSkeleton() }
             }
         }

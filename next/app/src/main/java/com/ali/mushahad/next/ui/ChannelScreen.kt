@@ -146,11 +146,11 @@ fun ChannelScreen(start: Channel) {
                 }
             }
             if (tab == 0) {
-                itemsIndexed(current.items, key = { _, v -> "v:" + v.url }, span = { _, _ -> GridItemSpan(3) }) { _, v ->
+                itemsIndexed(current.items.toList().uniq(), key = { _, v -> "v:" + v.url }, span = { _, _ -> GridItemSpan(3) }) { _, v ->
                     Box(Modifier.padding(horizontal = 12.dp)) { RelatedRow(v) }
                 }
             } else {
-                itemsIndexed(current.items, key = { _, v -> "s:" + v.url }) { i, v ->
+                itemsIndexed(current.items.toList().uniq(), key = { _, v -> "s:" + v.url }) { i, v ->
                     Box(
                         Modifier.aspectRatio(0.56f).clip(RoundedCornerShape(10.dp))
                             .clickable {

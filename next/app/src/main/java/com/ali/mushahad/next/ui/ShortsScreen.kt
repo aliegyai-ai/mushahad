@@ -54,7 +54,7 @@ import kotlinx.coroutines.delay
 @Composable
 fun ShortsScreen() {
     val context = LocalContext.current
-    var list by remember { mutableStateOf(AppState.shortsList.value.ifEmpty { AppState.homeShorts.value }) }
+    var list by remember { mutableStateOf(AppState.shortsList.value.ifEmpty { AppState.homeShorts.value }.uniq()) }
     val start = if (AppState.shortsList.value.isNotEmpty()) AppState.shortsStart.value else 0
     var loading by remember { mutableStateOf(list.isEmpty()) }
 
@@ -65,7 +65,7 @@ fun ShortsScreen() {
                 AppState.homeEntries.value = home.entries
                 AppState.homeShorts.value = home.shorts
                 AppState.homeLoaded.value = true
-                list = home.shorts
+                list = home.shorts.uniq()
             } catch (_: Exception) { }
             loading = false
         }

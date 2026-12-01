@@ -109,8 +109,8 @@ fun SearchScreen() {
                 }
             }
             else -> LazyColumn(contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                items(r.channels.take(3), key = { "c:" + it.url }) { ch -> ChannelResult(ch) }
-                items(r.videos, key = { "v:" + it.url }) { v -> RelatedRow(v) }
+                items(r.channels.uniq().take(3), key = { "c:" + it.url }) { ch -> ChannelResult(ch) }
+                items(r.videos.uniq(), key = { "v:" + it.url }) { v -> RelatedRow(v) }
             }
         }
     }
@@ -142,7 +142,7 @@ fun SubscriptionsScreen() {
     Column(Modifier.fillMaxSize()) {
         Text("الاشتراكات", style = G.t(20, FontWeight.Bold), modifier = Modifier.statusBarsPadding().padding(horizontal = 14.dp, vertical = 12.dp))
         LazyRow(contentPadding = PaddingValues(horizontal = 14.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            items(Store.subscriptions.toList(), key = { it.url }) { ch ->
+            items(Store.subscriptions.toList().uniq(), key = { "ch:" + it.url.trimEnd('/') }) { ch ->
                 Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(60.dp).clip(RoundedCornerShape(10.dp)).clickable { openChannel(ch) }) {
                     Avatar(ch.avatar, ch.name, 52.dp)
                     Spacer(Modifier.height(4.dp))
@@ -159,7 +159,7 @@ fun SubscriptionsScreen() {
             )
             f == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = G.accent) }
             else -> LazyColumn(contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                items(f, key = { it.url }) { v -> RelatedRow(v) }
+                items(f.uniq().sortedByDescending { it.published }, key = { "f:" + it.url }) { v -> RelatedRow(v) }
             }
         }
     }
@@ -187,7 +187,29 @@ fun YouScreen() {
             }
         }
     }
+    var crash by remember { mutableStateOf(java.io.File(context.filesDir, "last_crash.txt").takeIf { it.exists() }?.readText()) }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
+        crash?.let { text ->
+            item {
+                Column(Modifier.statusBarsPadding().padding(12.dp).fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Color(0x33FF6B6B)).padding(14.dp)) {
+                    Text("التطبيق قفل فجأة آخر مرة", style = G.t(15, FontWeight.Bold))
+                    Text("ابعت تفاصيل الخطأ علشان نصلّحه بسرعة.", style = G.t(12, color = G.text2))
+                    Spacer(Modifier.height(10.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("إرسال التفاصيل", style = G.t(13, FontWeight.Bold, G.accentInk, 1.2f),
+                            modifier = Modifier.clip(RoundedCornerShape(16.dp)).background(G.accent).clickable {
+                                context.startActivity(android.content.Intent.createChooser(
+                                    android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain")
+                                        .putExtra(android.content.Intent.EXTRA_TEXT, text), "إرسال تفاصيل الخطأ"))
+                            }.padding(horizontal = 14.dp, vertical = 8.dp))
+                        Text("تجاهل", style = G.t(13, FontWeight.SemiBold, G.text, 1.2f),
+                            modifier = Modifier.clip(RoundedCornerShape(16.dp)).background(G.surface2).clickable {
+                                java.io.File(context.filesDir, "last_crash.txt").delete(); crash = null
+                            }.padding(horizontal = 14.dp, vertical = 8.dp))
+                    }
+                }
+            }
+        }
         item {
             Row(Modifier.statusBarsPadding().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                 Avatar("", "ع", 60.dp)
@@ -218,7 +240,7 @@ fun YouScreen() {
         item { Section("السجل", Store.history.size) }
         item {
             LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                items(Store.history.take(20), key = { it.url }) { v ->
+                items(Store.history.toList().uniq().take(20), key = { "h:" + it.url }) { v ->
                     Column(Modifier.width(150.dp).clickable { openVideo(v) }) {
                         Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(12.dp))) { Img(v.thumb, Modifier.fillMaxSize()) }
                         Spacer(Modifier.height(6.dp))
@@ -228,7 +250,7 @@ fun YouScreen() {
             }
         }
         item { Section("المحفوظة", Store.saved.size) }
-        items(Store.saved.toList(), key = { "s:" + it.url }) { v -> Box(Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) { RelatedRow(v) } }
+        items(Store.saved.toList().uniq(), key = { "s:" + it.url }) { v -> Box(Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) { RelatedRow(v) } }
         item {
             val previewWifi by Store.previewOnWifiOnly
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {

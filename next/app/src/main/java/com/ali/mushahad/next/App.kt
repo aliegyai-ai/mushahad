@@ -16,6 +16,17 @@ class App : Application(), SingletonImageLoader.Factory {
     override fun onCreate() {
         super.onCreate()
         instance = this
+        // keep the last crash so it can be sent from «أنت» instead of vanishing
+        val previous = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { t, e ->
+            try {
+                java.io.File(filesDir, "last_crash.txt").writeText(
+                    "مُشاهَد تجريبي ${packageManager.getPackageInfo(packageName, 0).versionName}\n" +
+                        java.util.Date().toString() + "\n\n" + android.util.Log.getStackTraceString(e)
+                )
+            } catch (_: Throwable) { }
+            previous?.uncaughtException(t, e)
+        }
         NewPipe.init(Net.downloader, Localization("ar", "EG"), ContentCountry("EG"))
         Store.init(this)
     }

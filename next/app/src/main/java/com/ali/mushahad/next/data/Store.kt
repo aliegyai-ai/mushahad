@@ -22,7 +22,7 @@ object Store {
 
     fun init(context: Context) {
         dir = context.filesDir
-        subscriptions.addAll(readArray("subscriptions.json").map { Channel.fromJson(it) })
+        subscriptions.addAll(readArray("subscriptions.json").map { Channel.fromJson(it) }.filter { it.url.isNotBlank() }.distinctBy { it.url.trimEnd('/') })
         history.addAll(readArray("history.json").map { Vid.fromJson(it) })
         saved.addAll(readArray("saved.json").map { Vid.fromJson(it) })
         liked.addAll(readArray("liked.json").map { it.optString("url") })

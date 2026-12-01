@@ -73,6 +73,12 @@ fun fmtCount(n: Long): String = when {
     else -> String.format(num, "%.1f", n / 1_000_000_000.0).removeSuffix(".0") + " مليار"
 }
 
+/** Lists must never show the same link twice (a repeated key crashes the screen). */
+fun List<com.ali.mushahad.next.data.Vid>.uniq() = filter { it.url.isNotBlank() }.distinctBy { it.url }
+
+@JvmName("uniqChannels")
+fun List<com.ali.mushahad.next.data.Channel>.uniq() = filter { it.url.isNotBlank() }.distinctBy { it.url.trimEnd('/') }
+
 fun fmtViews(n: Long): String = if (n < 0) "" else fmtCount(n) + " مشاهدة"
 
 fun metaLine(views: Long, published: Long, whenText: String): String =
