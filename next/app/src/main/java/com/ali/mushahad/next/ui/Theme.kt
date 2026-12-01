@@ -98,4 +98,8 @@ object Ic {
     const val NOT_INTERESTED = "M5 5l14 14M19 5L5 19"
     const val PLAY = "M7 4l13 8-13 8z"
     const val PAUSE = "M7 5h4v14H7zM13 5h4v14h-4z"
+    const val FS = "M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"
+    const val FS_EXIT = "M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"
+    const val CC = "M3 6h18v12H3zM10 10.5a2 2 0 1 0 0 3M17 10.5a2 2 0 1 0 0 3"
+    const val CHECK = "M5 12l5 5 9-10"
 }

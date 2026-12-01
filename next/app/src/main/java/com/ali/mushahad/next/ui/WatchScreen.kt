@@ -58,6 +58,10 @@ fun WatchScreen(landscape: Boolean) {
     var showAllComments by remember(vid.url) { mutableStateOf(false) }
     var showDescription by remember(vid.url) { mutableStateOf(false) }
 
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        onDispose { releaseOrientation(context) }
+    }
+
     LaunchedEffect(vid.url) {
         try {
             val loaded = Repo.streamInfo(vid.url)
@@ -75,18 +79,21 @@ fun WatchScreen(landscape: Boolean) {
 
     Box(Modifier.fillMaxSize().background(G.bg).swallowTouches()) {
         if (landscape) {
-            PlayerSurface(player, Modifier.fillMaxSize(), controls = true)
+            Box(Modifier.fillMaxSize().background(Color.Black)) {
+                PlayerSurface(player, Modifier.fillMaxSize())
+                PlayerControls(player, landscape = true, onMinimize = { AppState.watchOpen.value = false }, modifier = Modifier.fillMaxSize())
+            }
             return@Box
         }
         Column(Modifier.fillMaxSize()) {
             // pinned player: always a 16:9 box at the top, the page scrolls under it
             Box(Modifier.statusBarsPadding().fillMaxWidth().aspectRatio(16f / 9f).background(Color.Black)) {
                 Img(vid.thumb, Modifier.fillMaxSize())
-                PlayerSurface(player, Modifier.fillMaxSize(), controls = true)
-                IconBtn(Ic.CHEV_DOWN, "تصغير", Color.White, 44.dp, 24.dp) { AppState.watchOpen.value = false }
+                PlayerSurface(player, Modifier.fillMaxSize())
                 if (info == null && error == null) {
                     CircularProgressIndicator(color = G.accent, modifier = Modifier.align(Alignment.Center).size(40.dp))
                 }
+                PlayerControls(player, landscape = false, onMinimize = { AppState.watchOpen.value = false }, modifier = Modifier.fillMaxSize())
             }
             LazyColumn(contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 item {
