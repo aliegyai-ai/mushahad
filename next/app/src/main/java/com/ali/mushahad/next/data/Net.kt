@@ -25,10 +25,19 @@ object Net {
                 .method(request.httpMethod(), body)
                 .url(request.url())
                 .addHeader("User-Agent", USER_AGENT)
+                // ask YouTube for Arabic/Egypt everywhere: without this some lists (subscription
+                // feeds, related videos) came back with titles auto-translated to English
+                .addHeader("Accept-Language", "ar-EG,ar;q=0.9")
+            var cookie: String? = null
             request.headers().forEach { (name, values) ->
+                if (name.equals("Cookie", ignoreCase = true)) { cookie = values.joinToString("; "); return@forEach }
                 builder.removeHeader(name)
                 values.forEach { builder.addHeader(name, it) }
             }
+            if (request.url().contains("youtube.com")) {
+                val pref = "PREF=hl=ar&gl=EG"
+                builder.header("Cookie", cookie?.let { if (it.contains("PREF=")) it else "$it; $pref" } ?: pref)
+            } else cookie?.let { builder.header("Cookie", it) }
             client.newCall(builder.build()).execute().use { response ->
                 if (response.code == 429) {
                     throw ReCaptchaException("reCaptcha Challenge requested", request.url())
