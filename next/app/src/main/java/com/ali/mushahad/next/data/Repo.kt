@@ -10,6 +10,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
@@ -78,16 +79,19 @@ object Repo {
 
     data class Home(val entries: List<FeedEntry>, val shorts: List<Vid>)
 
-    suspend fun home(): Home = withContext(Dispatchers.IO) {
+    /**
+     * Builds the home feed. Everything is fetched in parallel; [onPartial] gets a first
+     * feed as soon as the quick sources (trending + "because you watched") are in, so the
+     * page fills in a few seconds instead of waiting for the slowest channel.
+     */
+    suspend fun home(onPartial: (Home) -> Unit = {}): Home = withContext(Dispatchers.IO) {
         coroutineScope {
-            val gate = Semaphore(5)
+            val gate = Semaphore(6)
             val subs = Store.subscriptions.toList().shuffled().take(30)
             val history = Store.history.toList()
             val watched = history.map { it.url }.toHashSet()
 
-            val subsVideos = subs.map { ch ->
-                async { gate.withPermit { safe(emptyList()) { latestFromChannel(ch) } } }
-            }
+            val trending = async { safe(emptyList()) { trending() } }
             val related = history.filter { !it.isShort }.take(6).map { v ->
                 async {
                     gate.withPermit {
@@ -98,16 +102,33 @@ object Repo {
                     }
                 }
             }
-            val trending = async { safe(emptyList()) { trending() } }
+            val subsVideos = subs.map { ch ->
+                async { gate.withPermit { safe(emptyList()) { latestFromChannel(ch) } } }
+            }
 
             // Shorts only come from channels you chose or watch — never from a random
             // "#shorts" search, which brought in unsuitable content.
             val historyChannels = history.filter { it.channelUrl.isNotBlank() }
                 .map { Channel(it.channelUrl, it.channel, it.avatar) }
-            val subsChannels = subs.take(12)
-            val firstChannels = (subsChannels + historyChannels).distinctBy { it.url }.take(16)
+            val firstChannels = (subs.take(12) + historyChannels).distinctBy { it.url }.take(16)
             val shortsFromChannels = firstChannels.map { ch ->
                 async { gate.withPermit { safe(emptyList()) { shortsFromChannel(ch) } } }
+            }
+
+            // ---- quick first feed ----
+            launch {
+                val quick = withTimeoutOrNull(7_000) {
+                    val t = clean(trending.await())
+                    val r = clean(interleave(related.map { it.await() }))
+                    t to r
+                }
+                val t = quick?.first ?: (if (trending.isCompleted) clean(trending.await()) else emptyList())
+                val r = quick?.second ?: clean(interleave(related.filter { it.isCompleted }.map { it.await() }))
+                val subsDone = clean(subsVideos.filter { it.isCompleted }.flatMap { it.await() }.filter { !it.isShort })
+                val shortsDone = clean(interleave(shortsFromChannels.filter { it.isCompleted }.map { it.await() }))
+                    .distinctBy { it.url }.filter { it.url !in watched }
+                val partial = mix(r, subsDone, t, shortsDone, watched)
+                if (partial.entries.size >= 4) onPartial(partial)
             }
 
             val subsList = clean(subsVideos.awaitAll().flatten().filter { !it.isShort })
@@ -125,36 +146,36 @@ object Repo {
                 }.awaitAll())
             }
             val shortsList = clean(shortsRaw).distinctBy { it.url }.filter { it.url !in watched }
-
-            // mix videos: related, subscription, related, subscription, trending ...
-            val seen = HashSet<String>(watched)
-            val iters = mapOf('r' to relatedList.iterator(), 's' to subsList.iterator(), 't' to trendingList.iterator())
-            val videos = ArrayList<Vid>()
-            var progress = true
-            while (progress && videos.size < 80) {
-                progress = false
-                for (k in "rsrst") {
-                    val it = iters.getValue(k)
-                    while (it.hasNext()) {
-                        val v = it.next()
-                        if (seen.add(v.url)) { videos.add(v); progress = true; break }
-                    }
-                }
-            }
-
-            // put a grid of 4 Shorts after the first video and then after every 4 videos
-            val entries = ArrayList<FeedEntry>()
-            var shortIndex = 0
-            videos.forEachIndexed { i, v ->
-                entries.add(FeedEntry.Video(v))
-                val slot = i == 0 || (i > 0 && (i - 0) % 4 == 0)
-                if (slot && shortIndex + 4 <= shortsList.size) {
-                    entries.add(FeedEntry.Shorts(shortsList.subList(shortIndex, shortIndex + 4)))
-                    shortIndex += 4
-                }
-            }
-            Home(entries, shortsList)
+            mix(relatedList, subsList, trendingList, shortsList, watched)
         }
+    }
+
+    /** Mixes videos (related, subscription, related, subscription, trending …) with a grid of 4 Shorts after the 1st video and every 4 after. */
+    private fun mix(related: List<Vid>, subs: List<Vid>, trending: List<Vid>, shorts: List<Vid>, watched: Set<String>): Home {
+        val seen = HashSet<String>(watched)
+        val iters = mapOf('r' to related.iterator(), 's' to subs.iterator(), 't' to trending.iterator())
+        val videos = ArrayList<Vid>()
+        var progress = true
+        while (progress && videos.size < 80) {
+            progress = false
+            for (k in "rsrst") {
+                val it = iters.getValue(k)
+                while (it.hasNext()) {
+                    val v = it.next()
+                    if (seen.add(v.url)) { videos.add(v); progress = true; break }
+                }
+            }
+        }
+        val entries = ArrayList<FeedEntry>()
+        var shortIndex = 0
+        videos.forEachIndexed { i, v ->
+            entries.add(FeedEntry.Video(v))
+            if ((i == 0 || i % 4 == 0) && shortIndex + 4 <= shorts.size) {
+                entries.add(FeedEntry.Shorts(shorts.subList(shortIndex, shortIndex + 4)))
+                shortIndex += 4
+            }
+        }
+        return Home(entries, shorts)
     }
 
     suspend fun subscriptionsFeed(): List<Vid> = withContext(Dispatchers.IO) {
@@ -218,7 +239,7 @@ object Repo {
     }
 
     private suspend fun <T> safe(fallback: T, block: suspend () -> T): T = try {
-        withTimeoutOrNull(25_000) { block() } ?: fallback
+        withTimeoutOrNull(15_000) { block() } ?: fallback
     } catch (e: Exception) {
         Log.w(TAG, "request failed: ${e.message}")
         fallback

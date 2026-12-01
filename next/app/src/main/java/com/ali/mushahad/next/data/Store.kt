@@ -113,5 +113,47 @@ object Store {
         tmp.renameTo(File(dir, name))
     }
 
+    // ---- last home feed, shown instantly on the next launch ----
+
+    data class CachedHome(val entries: List<FeedEntry>, val shorts: List<Vid>, val savedAt: Long)
+
+    fun loadHome(): CachedHome? = try {
+        val f = File(dir, "home.json")
+        if (!f.exists()) null else {
+            val o = org.json.JSONObject(f.readText())
+            val entries = o.getJSONArray("entries").let { arr ->
+                (0 until arr.length()).mapNotNull { i ->
+                    val e = arr.getJSONObject(i)
+                    when (e.optString("t")) {
+                        "v" -> FeedEntry.Video(Vid.fromJson(e.getJSONObject("vid")))
+                        "s" -> e.getJSONArray("list").let { l -> FeedEntry.Shorts((0 until l.length()).map { Vid.fromJson(l.getJSONObject(it)) }) }
+                        else -> null
+                    }
+                }
+            }
+            val shorts = o.getJSONArray("shorts").let { l -> (0 until l.length()).map { Vid.fromJson(l.getJSONObject(it)) } }
+            CachedHome(entries, shorts, o.optLong("at"))
+        }
+    } catch (e: Exception) {
+        null
+    }
+
+    fun saveHome(entries: List<FeedEntry>, shorts: List<Vid>) {
+        try {
+            val arr = JSONArray()
+            entries.forEach { e ->
+                when (e) {
+                    is FeedEntry.Video -> arr.put(org.json.JSONObject().put("t", "v").put("vid", e.vid.toJson()))
+                    is FeedEntry.Shorts -> arr.put(org.json.JSONObject().put("t", "s").put("list", JSONArray().apply { e.shorts.forEach { put(it.toJson()) } }))
+                }
+            }
+            val o = org.json.JSONObject().put("entries", arr).put("at", System.currentTimeMillis())
+                .put("shorts", JSONArray().apply { shorts.forEach { put(it.toJson()) } })
+            val tmp = File(dir, "home.json.tmp")
+            tmp.writeText(o.toString())
+            tmp.renameTo(File(dir, "home.json"))
+        } catch (_: Exception) { }
+    }
+
     private const val MAX_HISTORY = 500
 }

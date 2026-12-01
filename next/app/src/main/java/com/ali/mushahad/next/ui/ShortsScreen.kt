@@ -203,7 +203,7 @@ fun ShortsScreen() {
                     ShortAction(Ic.SHARE, "مشاركة") {
                         context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, v.url), "مشاركة"))
                     }
-                    ShortAction(Ic.MUSIC_OFF, "بدون موسيقى", Store.noMusic.value) { Store.setNoMusic(context, !Store.noMusic.value) }
+                    ShortAction(Ic.MUSIC_OFF, "بدون\nموسيقى", Store.noMusic.value) { Store.setNoMusic(context, !Store.noMusic.value) }
                 }
                 Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = 14.dp, end = 88.dp, bottom = 22.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {

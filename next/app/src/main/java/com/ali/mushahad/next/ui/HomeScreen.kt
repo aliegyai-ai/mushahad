@@ -1,5 +1,6 @@
 package com.ali.mushahad.next.ui
 
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -74,15 +75,40 @@ fun HomeScreen() {
     val loading by AppState.homeLoading
     val listState = rememberLazyListState()
 
-    fun load() {
+    var pending by remember { mutableStateOf<Repo.Home?>(null) }
+
+    fun show(home: Repo.Home) {
+        AppState.homeEntries.value = home.entries
+        AppState.homeShorts.value = home.shorts
+        // open the first few videos' details in the background so tapping them starts faster
+        scope.launch {
+            home.entries.filterIsInstance<FeedEntry.Video>().take(3).forEach {
+                try { Repo.streamInfo(it.vid.url) } catch (_: Exception) { }
+            }
+        }
+    }
+
+    fun load(userAsked: Boolean = false) {
         if (AppState.homeLoading.value) return
         AppState.homeLoading.value = true
+        pending = null
         scope.launch {
+            var shownPartial = false
             try {
-                val home = Repo.home()
-                AppState.homeEntries.value = home.entries
-                AppState.homeShorts.value = home.shorts
+                val home = Repo.home { partial ->
+                    scope.launch {
+                        // fill an empty page right away; never jump a page you're reading
+                        if (AppState.homeEntries.value.isEmpty() && AppState.homeLoading.value) {
+                            show(partial)
+                            shownPartial = true
+                        }
+                    }
+                }
+                val atTop = listState.firstVisibleItemIndex <= 1
+                if (AppState.homeEntries.value.isEmpty() || shownPartial || userAsked || atTop) show(home)
+                else pending = home // offer it with the «فيديوهات جديدة» pill instead
                 AppState.homeLoaded.value = true
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { Store.saveHome(home.entries, home.shorts) }
             } catch (e: Exception) {
                 android.util.Log.e("Home", "load failed", e)
             } finally {
@@ -90,7 +116,19 @@ fun HomeScreen() {
             }
         }
     }
-    LaunchedEffect(Unit) { if (!AppState.homeLoaded.value) load() }
+    LaunchedEffect(Unit) {
+        if (!AppState.homeLoaded.value) {
+            // last session's feed appears instantly, then a fresh one loads behind it
+            if (AppState.homeEntries.value.isEmpty()) {
+                val cached = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { Store.loadHome() }
+                if (cached != null && cached.entries.isNotEmpty()) {
+                    AppState.homeEntries.value = cached.entries
+                    AppState.homeShorts.value = cached.shorts
+                }
+            }
+            load()
+        }
+    }
 
     // ---- autoplay preview of the video in the middle of the screen ----
     var previewUrl by remember { mutableStateOf<String?>(null) }
@@ -145,15 +183,13 @@ fun HomeScreen() {
 
     Column(Modifier.fillMaxSize()) {
         HomeHeader()
-        PullToRefreshBox(isRefreshing = loading && entries.isNotEmpty(), onRefresh = { load() }, modifier = Modifier.fillMaxSize()) {
+        var pulled by remember { mutableStateOf(false) }
+        LaunchedEffect(loading) { if (!loading) pulled = false }
+        PullToRefreshBox(isRefreshing = pulled && loading, onRefresh = { pulled = true; load(userAsked = true) }, modifier = Modifier.fillMaxSize()) {
             if (entries.isEmpty()) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     if (loading) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            CircularProgressIndicator(color = G.accent)
-                            Spacer(Modifier.height(12.dp))
-                            Text("بنجهّز الرئيسية…", style = G.t(14, color = G.muted))
-                        }
+                        HomeSkeleton()
                     } else {
                         Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(32.dp)) {
                             Text("معرفناش نجيب الفيديوهات", style = G.t(15, FontWeight.SemiBold))
@@ -163,6 +199,7 @@ fun HomeScreen() {
                     }
                 }
             } else {
+                Box(Modifier.fillMaxSize()) {
                 LazyColumn(state = listState, contentPadding = PaddingValues(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     item(key = "chips") { Chips() }
                     if (Store.subscriptions.isEmpty() && Store.history.isEmpty()) {
@@ -182,6 +219,52 @@ fun HomeScreen() {
                             )
                             is FeedEntry.Shorts -> ShortsGrid(e.shorts)
                         }
+                    }
+                }
+                pending?.let { fresh ->
+                    Row(
+                        Modifier.align(Alignment.TopCenter).padding(top = 10.dp)
+                            .clip(RoundedCornerShape(20.dp)).background(G.accent)
+                            .clickable {
+                                show(fresh)
+                                pending = null
+                                scope.launch { listState.scrollToItem(0) }
+                            }
+                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("↑  فيديوهات جديدة", style = G.t(13, FontWeight.Bold, G.accentInk, 1.2f))
+                    }
+                }
+                }
+            }
+        }
+    }
+}
+
+/** Grey placeholder cards with a soft shimmer while the first feed loads. */
+@Composable
+fun HomeSkeleton() {
+    val t = androidx.compose.animation.core.rememberInfiniteTransition(label = "sk")
+    val a by t.animateFloat(
+        0.45f, 0.9f,
+        androidx.compose.animation.core.infiniteRepeatable<Float>(
+            androidx.compose.animation.core.tween<Float>(800), androidx.compose.animation.core.RepeatMode.Reverse
+        ),
+        label = "a"
+    )
+    val c = G.surface2.copy(alpha = a)
+    Column(Modifier.fillMaxSize().padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+        repeat(3) {
+            Column {
+                Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).background(c))
+                Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(36.dp).clip(CircleShape).background(c))
+                    Spacer(Modifier.width(10.dp))
+                    Column(Modifier.weight(1f)) {
+                        Box(Modifier.fillMaxWidth(0.9f).height(14.dp).clip(RoundedCornerShape(7.dp)).background(c))
+                        Spacer(Modifier.height(8.dp))
+                        Box(Modifier.fillMaxWidth(0.55f).height(11.dp).clip(RoundedCornerShape(6.dp)).background(c))
                     }
                 }
             }

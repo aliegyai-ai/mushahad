@@ -148,6 +148,7 @@ fun WatchScreen(landscape: Boolean) {
                 item { Text("التالي", style = G.t(15, FontWeight.Bold)) }
                 val related = info?.relatedItems?.filterIsInstance<StreamInfoItem>()?.map { Vid.from(it) }?.filter(Repo::isClean) ?: emptyList()
                 items(related, key = { "r:" + it.url }) { r -> RelatedRow(r) }
+                if (info == null && error == null) items(4) { RelatedSkeleton() }
             }
         }
     }
@@ -225,5 +226,20 @@ fun RelatedRow(v: Vid, onClick: () -> Unit = { openVideo(v) }) {
             Text(metaLine(v), style = G.t(11, color = G.muted), maxLines = 1)
         }
         IconBtn(Ic.MORE_V, "خيارات أخرى", G.muted, 34.dp, 18.dp) { AppState.sheetFor.value = v }
+    }
+}
+
+@Composable
+private fun RelatedSkeleton() {
+    val c = G.surface2.copy(alpha = 0.6f)
+    Row(Modifier.fillMaxWidth()) {
+        Box(Modifier.width(160.dp).aspectRatio(16f / 9f).clip(RoundedCornerShape(12.dp)).background(c))
+        Column(Modifier.weight(1f).padding(start = 10.dp, top = 4.dp)) {
+            Box(Modifier.fillMaxWidth(0.95f).height(12.dp).clip(RoundedCornerShape(6.dp)).background(c))
+            Spacer(Modifier.height(7.dp))
+            Box(Modifier.fillMaxWidth(0.7f).height(12.dp).clip(RoundedCornerShape(6.dp)).background(c))
+            Spacer(Modifier.height(9.dp))
+            Box(Modifier.fillMaxWidth(0.45f).height(10.dp).clip(RoundedCornerShape(5.dp)).background(c))
+        }
     }
 }
