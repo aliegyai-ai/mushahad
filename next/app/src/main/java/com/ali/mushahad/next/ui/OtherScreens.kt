@@ -142,7 +142,7 @@ fun SubscriptionsScreen() {
     Column(Modifier.fillMaxSize()) {
         Text("الاشتراكات", style = G.t(20, FontWeight.Bold), modifier = Modifier.statusBarsPadding().padding(horizontal = 14.dp, vertical = 12.dp))
         LazyRow(contentPadding = PaddingValues(horizontal = 14.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            items(Store.subscriptions.toList().uniq(), key = { "ch:" + it.url.trimEnd('/') }) { ch ->
+            items(Store.subscriptions.toList().uniq(), key = { "ch:" + Store.channelKey(it.url) }) { ch ->
                 Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(60.dp).clip(RoundedCornerShape(10.dp)).clickable { openChannel(ch) }) {
                     Avatar(ch.avatar, ch.name, 52.dp)
                     Spacer(Modifier.height(4.dp))

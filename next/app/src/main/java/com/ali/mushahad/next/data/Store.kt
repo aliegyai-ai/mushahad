@@ -22,7 +22,10 @@ object Store {
 
     fun init(context: Context) {
         dir = context.filesDir
-        subscriptions.addAll(readArray("subscriptions.json").map { Channel.fromJson(it) }.filter { it.url.isNotBlank() }.distinctBy { it.url.trimEnd('/') })
+        val subs = readArray("subscriptions.json").map { Channel.fromJson(it) }
+        val clean = dedupeChannels(subs)
+        subscriptions.addAll(clean)
+        if (clean.size != subs.size) save("subscriptions.json", clean.map { it.toJson() })
         history.addAll(readArray("history.json").map { Vid.fromJson(it) })
         saved.addAll(readArray("saved.json").map { Vid.fromJson(it) })
         liked.addAll(readArray("liked.json").map { it.optString("url") })
@@ -31,7 +34,7 @@ object Store {
         previewOnWifiOnly.value = prefs.getBoolean("previewWifi", false)
     }
 
-    fun isSubscribed(url: String) = subscriptions.any { sameChannel(it.url, url) }
+    fun isSubscribed(url: String) = url.isNotBlank() && subscriptions.any { sameChannel(it.url, url) }
 
     fun toggleSubscription(channel: Channel) {
         val existing = subscriptions.indexOfFirst { sameChannel(it.url, channel.url) }
@@ -42,7 +45,9 @@ object Store {
     fun addSubscriptions(channels: List<Channel>): Int {
         var added = 0
         channels.forEach { c ->
-            if (c.url.isNotBlank() && !isSubscribed(c.url)) {
+            if (c.url.isNotBlank() && !isSubscribed(c.url) &&
+                subscriptions.none { it.name.isNotBlank() && it.name.trim().equals(c.name.trim(), ignoreCase = true) }
+            ) {
                 subscriptions.add(c)
                 added++
             }
@@ -93,7 +98,33 @@ object Store {
         context.getSharedPreferences("settings", Context.MODE_PRIVATE).edit().putBoolean("previewWifi", on).apply()
     }
 
-    private fun sameChannel(a: String, b: String) = a.trimEnd('/') == b.trimEnd('/')
+    private fun sameChannel(a: String, b: String) = channelKey(a) == channelKey(b)
+
+    /**
+     * One key for every way YouTube writes the same channel link:
+     * http/https, www./m./music., trailing «/videos», «/featured», «/» …
+     */
+    fun channelKey(url: String): String = url.trim().lowercase()
+        .removePrefix("https://").removePrefix("http://")
+        .removePrefix("www.").removePrefix("m.").removePrefix("music.")
+        .substringBefore('?').trimEnd('/')
+        .removeSuffix("/videos").removeSuffix("/featured").removeSuffix("/shorts").removeSuffix("/streams")
+        .trimEnd('/')
+
+    /** Same link in another form, or the same channel name (an @handle link vs a /channel/ID link). */
+    fun dedupeChannels(list: List<Channel>): List<Channel> {
+        val keys = HashSet<String>()
+        val names = HashSet<String>()
+        val out = ArrayList<Channel>()
+        list.filter { it.url.isNotBlank() }.forEach { c ->
+            val k = channelKey(c.url)
+            val n = c.name.trim().lowercase()
+            if (k in keys || (n.isNotEmpty() && n in names)) return@forEach
+            keys.add(k); if (n.isNotEmpty()) names.add(n)
+            out.add(c)
+        }
+        return out
+    }
 
     private fun readArray(name: String): List<org.json.JSONObject> = try {
         val f = File(dir, name)

@@ -77,7 +77,7 @@ fun fmtCount(n: Long): String = when {
 fun List<com.ali.mushahad.next.data.Vid>.uniq() = filter { it.url.isNotBlank() }.distinctBy { it.url }
 
 @JvmName("uniqChannels")
-fun List<com.ali.mushahad.next.data.Channel>.uniq() = filter { it.url.isNotBlank() }.distinctBy { it.url.trimEnd('/') }
+fun List<com.ali.mushahad.next.data.Channel>.uniq() = com.ali.mushahad.next.data.Store.dedupeChannels(this)
 
 fun fmtViews(n: Long): String = if (n < 0) "" else fmtCount(n) + " مشاهدة"
 

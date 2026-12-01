@@ -231,7 +231,7 @@ fun RelatedRow(v: Vid, onClick: () -> Unit = { openVideo(v) }) {
             Text(v.title, style = G.t(13, FontWeight.SemiBold), maxLines = 2, overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.height(3.dp))
             Text(v.channel, style = G.t(11, color = G.muted), maxLines = 1)
-            Text(metaLine(v), style = G.t(11, color = G.muted), maxLines = 1)
+            Text(metaLine(v), style = G.t(11, color = G.muted), maxLines = 2)
         }
         IconBtn(Ic.MORE_V, "خيارات أخرى", G.muted, 34.dp, 18.dp) { AppState.sheetFor.value = v }
     }
