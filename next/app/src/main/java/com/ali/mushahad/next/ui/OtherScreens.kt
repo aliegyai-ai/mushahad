@@ -270,6 +270,10 @@ fun YouScreen() {
         }
         item { Section("المحفوظة", Store.saved.size) }
         items(Store.saved.toList().uniq(), key = { "s:" + it.url }) { v -> Box(Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) { RelatedRow(v) } }
+        item { Section("التشغيل", 0) }
+        item { SettingSwitch("التشغيل في الخلفية", "الصوت يكمّل لما تقفل الشاشة أو تفتح تطبيق تاني، والتحكم من الإشعارات", Store.backgroundPlay.value) { Store.setBackgroundPlay(context, it) } }
+        item { SettingSwitch("صورة جوه صورة", "لما تخرج من التطبيق والفيديو شغال، يفضل في شباك صغير فوق أي حاجة", Store.pip.value) { Store.setPip(context, it) } }
+        item { SettingSwitch("تشغيل تلقائي", "لما الفيديو يخلص، اللي بعده يشتغل لوحده", Store.autoplay.value) { Store.setAutoplay(context, it) } }
         item {
             val previewWifi by Store.previewOnWifiOnly
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -335,5 +339,16 @@ fun ItemSheet() {
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun SettingSwitch(title: String, sub: String, on: Boolean, onChange: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth().clickable { onChange(!on) }.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(title, style = G.t(14, FontWeight.SemiBold))
+            Text(sub, style = G.t(12, color = G.muted))
+        }
+        Switch(checked = on, onCheckedChange = onChange, colors = SwitchDefaults.colors(checkedThumbColor = G.accentInk, checkedTrackColor = G.accent))
     }
 }

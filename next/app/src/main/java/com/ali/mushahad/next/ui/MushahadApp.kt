@@ -73,6 +73,15 @@ fun MushahadApp(landscape: MutableState<Boolean>) {
         }
     }
 
+    // floating PiP window: just the video
+    if (com.ali.mushahad.next.MainActivity.inPip.value && nowPlaying != null) {
+        val ctx = LocalContext.current
+        Box(Modifier.fillMaxSize().background(Color.Black)) {
+            PlayerSurface(remember { Players.main(ctx) }, Modifier.fillMaxSize())
+        }
+        return
+    }
+
     Box(Modifier.fillMaxSize().background(G.bg)) {
         Column(Modifier.fillMaxSize()) {
             Box(Modifier.weight(1f).fillMaxWidth()) {

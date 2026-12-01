@@ -1,7 +1,11 @@
 package com.ali.mushahad.next
 
+import android.app.PictureInPictureParams
+import android.content.ComponentName
 import android.content.res.Configuration
+import android.os.Build
 import android.os.Bundle
+import android.util.Rational
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -9,10 +13,19 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.lifecycle.Lifecycle
+import androidx.media3.session.MediaController
+import androidx.media3.session.SessionToken
+import com.ali.mushahad.next.data.Store
+import com.ali.mushahad.next.player.PlaybackService
+import com.ali.mushahad.next.player.Players
 import com.ali.mushahad.next.ui.MushahadApp
 import com.ali.mushahad.next.ui.MushahadTheme
+import com.google.common.util.concurrent.ListenableFuture
 
 class MainActivity : ComponentActivity() {
+    private var controller: ListenableFuture<MediaController>? = null
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -24,6 +37,49 @@ class MainActivity : ComponentActivity() {
             }
         }
         landscape.value = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+        Players.main(this) // the session wraps this player
+    }
+
+    override fun onStart() {
+        super.onStart()
+        // connecting starts the playback service, which keeps the sound alive in the background
+        if (controller == null) {
+            controller = MediaController.Builder(this, SessionToken(this, ComponentName(this, PlaybackService::class.java))).buildAsync()
+        }
+    }
+
+    override fun onStop() {
+        super.onStop()
+        if (isInPictureInPictureMode) return
+        // the home-page preview and Shorts never play in the background
+        Players.pauseSecondary()
+        if (!Store.backgroundPlay.value && !isChangingConfigurations) Players.main(this).pause()
+    }
+
+    override fun onDestroy() {
+        controller?.let { MediaController.releaseFuture(it) }
+        controller = null
+        super.onDestroy()
+    }
+
+    /** Home button / switching app while a video plays → small floating window (PiP). */
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        val main = Players.main(this)
+        if (Store.pip.value && Players.nowPlaying.value != null && main.isPlaying && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            try {
+                enterPictureInPictureMode(PictureInPictureParams.Builder().setAspectRatio(Rational(16, 9)).build())
+            } catch (_: Exception) { }
+        }
+    }
+
+    override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        inPip.value = isInPictureInPictureMode
+        // the floating window was closed with ✕ (not expanded back): stop the sound too
+        if (!isInPictureInPictureMode && !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+            Players.main(this).pause()
+        }
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
@@ -33,5 +89,6 @@ class MainActivity : ComponentActivity() {
 
     companion object {
         val landscape = mutableStateOf(false)
+        val inPip = mutableStateOf(false)
     }
 }

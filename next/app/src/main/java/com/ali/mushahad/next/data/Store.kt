@@ -19,6 +19,8 @@ object Store {
     val liked = mutableStateListOf<String>()
     val playlists = mutableStateListOf<Playlist>()
     val autoplay = mutableStateOf(true)
+    val backgroundPlay = mutableStateOf(true)
+    val pip = mutableStateOf(true)
     val noMusic = mutableStateOf(true)
     val previewOnWifiOnly = mutableStateOf(false)
 
@@ -36,6 +38,8 @@ object Store {
         noMusic.value = prefs.getBoolean("noMusic", true)
         previewOnWifiOnly.value = prefs.getBoolean("previewWifi", false)
         autoplay.value = prefs.getBoolean("autoplay", true)
+        backgroundPlay.value = prefs.getBoolean("background", true)
+        pip.value = prefs.getBoolean("pip", true)
     }
 
     fun isSubscribed(url: String) = url.isNotBlank() && subscriptions.any { sameChannel(it.url, url) }
@@ -140,6 +144,16 @@ object Store {
     }
 
     fun isPlaylistSaved(sourceUrl: String) = sourceUrl.isNotBlank() && playlists.any { it.sourceUrl == sourceUrl }
+
+    fun setBackgroundPlay(context: Context, on: Boolean) {
+        backgroundPlay.value = on
+        context.getSharedPreferences("settings", Context.MODE_PRIVATE).edit().putBoolean("background", on).apply()
+    }
+
+    fun setPip(context: Context, on: Boolean) {
+        pip.value = on
+        context.getSharedPreferences("settings", Context.MODE_PRIVATE).edit().putBoolean("pip", on).apply()
+    }
 
     fun setAutoplay(context: Context, on: Boolean) {
         autoplay.value = on

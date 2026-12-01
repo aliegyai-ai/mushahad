@@ -127,6 +127,12 @@ object Players {
     fun main(context: Context): ExoPlayer = mainPlayer ?: build(context).also { p ->
         mainPlayer = p
         appContext = context.applicationContext
+        // keep playing with the screen off; pause for calls / other apps' sound
+        p.setWakeMode(C.WAKE_MODE_NETWORK)
+        p.setAudioAttributes(
+            androidx.media3.common.AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(),
+            true
+        )
         p.addListener(object : Player.Listener {
             override fun onPlayerError(error: PlaybackException) = fallBack(p)
 
@@ -166,7 +172,7 @@ object Players {
         val info = lastInfo ?: return
         fallbackStep++
         val src = when (fallbackStep) {
-            1 -> mediaSource(info, maxHeight = 480, allowHls = false)
+            1 -> mediaSource(info, maxHeight = 480, allowHls = false, meta = currentMeta)
             2 -> muxedSource(info)
             else -> null
         }
@@ -192,6 +198,11 @@ object Players {
         }, 12_000)
     }
 
+    /** Home preview and Shorts players: never play behind the app. */
+    fun pauseSecondary() {
+        listOfNotNull(previewPlayer, shortsPlayer, shortsPlayer2).forEach { it.pause() }
+    }
+
     fun pauseAllExcept(keep: ExoPlayer?) {
         listOfNotNull(mainPlayer, previewPlayer, shortsPlayer, shortsPlayer2).filter { it !== keep }.forEach { it.pause() }
     }
@@ -206,10 +217,10 @@ object Players {
      * Builds something ExoPlayer can play from what the extractor found.
      * Preference: HLS (adaptive) → best video-only up to [maxHeight] + best audio → muxed stream.
      */
-    fun mediaSource(info: StreamInfo, maxHeight: Int = 720, lightweight: Boolean = false, allowHls: Boolean = true): MediaSource? {
+    fun mediaSource(info: StreamInfo, maxHeight: Int = 720, lightweight: Boolean = false, allowHls: Boolean = true, meta: androidx.media3.common.MediaMetadata? = null): MediaSource? {
         val hls = info.hlsUrl
         if (!lightweight && allowHls && !hls.isNullOrBlank()) {
-            return HlsMediaSource.Factory(dataSource).createMediaSource(MediaItem.fromUri(hls))
+            return HlsMediaSource.Factory(dataSource).createMediaSource(item(hls, meta))
         }
 
         val muxed = info.videoStreams
@@ -239,18 +250,24 @@ object Players {
             .firstOrNull()
 
         if (video != null && audio != null) {
-            return MergingMediaSource(true, progressive(video.content), progressive(audio.content))
+            return MergingMediaSource(true, progressive(video.content, meta), progressive(audio.content))
         }
         val any = muxed.firstOrNull() ?: return null
-        return progressive(any.content)
+        return progressive(any.content, meta)
     }
 
     private fun muxedSource(info: StreamInfo): MediaSource? = info.videoStreams
         .filter { it.isUrl && it.deliveryMethod == DeliveryMethod.PROGRESSIVE_HTTP }
-        .maxByOrNull { it.height }?.let { progressive(it.content) }
+        .maxByOrNull { it.height }?.let { progressive(it.content, currentMeta) }
 
-    private fun progressive(url: String): MediaSource =
-        ProgressiveMediaSource.Factory(dataSource).createMediaSource(MediaItem.fromUri(url))
+    /** Title / channel / picture shown in the notification and on the lock screen. */
+    private var currentMeta: androidx.media3.common.MediaMetadata? = null
+
+    private fun item(url: String, meta: androidx.media3.common.MediaMetadata?): MediaItem =
+        if (meta == null) MediaItem.fromUri(url) else MediaItem.Builder().setUri(url).setMediaMetadata(meta).build()
+
+    private fun progressive(url: String, meta: androidx.media3.common.MediaMetadata? = null): MediaSource =
+        ProgressiveMediaSource.Factory(dataSource).createMediaSource(item(url, meta))
 
     fun playMain(context: Context, vid: Vid, info: StreamInfo) {
         val player = main(context)
@@ -261,7 +278,11 @@ object Players {
         chosenQuality.value = null
         chosenCaption.value = null
         player.setPlaybackSpeed(speed.value)
-        val source = mediaSource(info, maxHeight = mainMaxHeight) ?: run {
+        currentMeta = androidx.media3.common.MediaMetadata.Builder()
+            .setTitle(vid.title).setArtist(vid.channel).setDisplayTitle(vid.title)
+            .apply { if (vid.thumb.isNotBlank()) setArtworkUri(android.net.Uri.parse(vid.thumb)) }
+            .build()
+        val source = mediaSource(info, maxHeight = mainMaxHeight, meta = currentMeta) ?: run {
             mainError.value = "مفيش نسخة من الفيديو ده نقدر نشغّلها."
             return
         }
@@ -323,7 +344,7 @@ object Players {
         val p = mainPlayer ?: return
         val info = lastInfo ?: return
         val q = chosenQuality.value
-        val base = (if (q == null) mediaSource(info, maxHeight = mainMaxHeight) else mediaSource(info, maxHeight = q, allowHls = false)) ?: return
+        val base = (if (q == null) mediaSource(info, maxHeight = mainMaxHeight, meta = currentMeta) else mediaSource(info, maxHeight = q, allowHls = false, meta = currentMeta)) ?: return
         val pos = p.currentPosition
         val wasPlaying = p.playWhenReady
         fallbackStep = 0
