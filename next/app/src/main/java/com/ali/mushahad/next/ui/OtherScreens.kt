@@ -309,6 +309,8 @@ fun YouScreen() {
                 }
             }
         }
+        item { SettingSwitch("دبلجة عربية تلقائية", "لو الفيديو مش عربي وليه دبلجة عربية على يوتيوب، يشتغل بالعربي على طول", Store.autoDub.value) { Store.setAutoDub(context, it) } }
+        item { SettingSwitch("ترجمة عربية لو مفيش دبلجة", "الفيديو اللي مش عربي ومالوش دبلجة تظهر عليه ترجمة عربية مكتوبة", Store.autoArSubs.value) { Store.setAutoArSubs(context, it) } }
         item { SettingSwitch("تشغيل تلقائي", "لما الفيديو يخلص، اللي بعده يشتغل لوحده", Store.autoplay.value) { Store.setAutoplay(context, it) } }
         item {
             val previewWifi by Store.previewOnWifiOnly

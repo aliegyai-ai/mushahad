@@ -21,6 +21,8 @@ object Store {
     val autoplay = mutableStateOf(true)
     val backgroundPlay = mutableStateOf(true)
     val pip = mutableStateOf(true)
+    val autoDub = mutableStateOf(true)
+    val autoArSubs = mutableStateOf(true)
     val noMusic = mutableStateOf(true)
     val previewOnWifiOnly = mutableStateOf(false)
 
@@ -40,6 +42,8 @@ object Store {
         autoplay.value = prefs.getBoolean("autoplay", true)
         backgroundPlay.value = prefs.getBoolean("background", true)
         pip.value = prefs.getBoolean("pip", true)
+        autoDub.value = prefs.getBoolean("autoDub", true)
+        autoArSubs.value = prefs.getBoolean("autoArSubs", true)
     }
 
     fun isSubscribed(url: String) = url.isNotBlank() && subscriptions.any { sameChannel(it.url, url) }
@@ -163,6 +167,16 @@ object Store {
     fun setPip(context: Context, on: Boolean) {
         pip.value = on
         context.getSharedPreferences("settings", Context.MODE_PRIVATE).edit().putBoolean("pip", on).apply()
+    }
+
+    fun setAutoDub(context: Context, on: Boolean) {
+        autoDub.value = on
+        context.getSharedPreferences("settings", Context.MODE_PRIVATE).edit().putBoolean("autoDub", on).apply()
+    }
+
+    fun setAutoArSubs(context: Context, on: Boolean) {
+        autoArSubs.value = on
+        context.getSharedPreferences("settings", Context.MODE_PRIVATE).edit().putBoolean("autoArSubs", on).apply()
     }
 
     fun setAutoplay(context: Context, on: Boolean) {

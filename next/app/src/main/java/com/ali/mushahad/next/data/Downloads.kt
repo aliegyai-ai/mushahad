@@ -104,11 +104,12 @@ object Downloads {
         .sortedWith(compareByDescending<VideoStream> { it.height }.thenBy { if (it.format == MediaFormat.MPEG_4) 0 else 1 })
         .firstOrNull()
 
-    fun audioStream(info: StreamInfo): AudioStream? = info.audioStreams
-        .filter { it.isUrl && it.deliveryMethod == DeliveryMethod.PROGRESSIVE_HTTP }
-        .filter { it.audioTrackType == null || it.audioTrackType == AudioTrackType.ORIGINAL }
-        .sortedWith(compareBy<AudioStream> { if (it.format == MediaFormat.M4A) 0 else 1 }.thenByDescending { it.averageBitrate })
-        .firstOrNull()
+    /** Same language you'd hear in the player: the Arabic dub when it's on and exists. */
+    fun audioStream(info: StreamInfo): AudioStream? {
+        val playing = com.ali.mushahad.next.player.Players
+        val track = if (playing.lastUrl() == info.url) playing.chosenAudio.value else com.ali.mushahad.next.player.AudioPick.defaultTrack(info)
+        return com.ali.mushahad.next.player.AudioPick.pick(info, track)
+    }
 
     private fun size(s: VideoStream?): Long = s?.itagItem?.contentLength?.takeIf { it > 0 } ?: -1L
     private fun size(s: AudioStream?): Long = s?.itagItem?.contentLength?.takeIf { it > 0 } ?: -1L

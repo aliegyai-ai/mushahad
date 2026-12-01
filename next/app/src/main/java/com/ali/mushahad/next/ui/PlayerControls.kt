@@ -182,6 +182,11 @@ fun PlayerControls(player: ExoPlayer, landscape: Boolean, onMinimize: () -> Unit
                             if (landscape) setFullScreen(context, false) else onMinimize()
                         }
                         Spacer(Modifier.weight(1f))
+                        val dub = Players.audioLabel()
+                        if (dub != null) {
+                            Text(if (dub == "عربي") "مدبلج" else dub, style = G.t(12, FontWeight.Bold, G.accentInk, 1.1f),
+                                modifier = Modifier.padding(end = 6.dp).clip(RoundedCornerShape(4.dp)).background(G.accent).padding(horizontal = 6.dp, vertical = 1.dp))
+                        }
                         val cc = Players.chosenCaption.value
                         if (cc != null) {
                             Text("CC", style = G.t(12, FontWeight.Bold, G.accentInk, 1.1f),
@@ -249,6 +254,8 @@ fun PlayerControls(player: ExoPlayer, landscape: Boolean, onMinimize: () -> Unit
     }
 }
 
+private fun capLabel(c: Players.Caption) = if (c.translated) c.label else c.label + if (c.auto) " (تلقائية)" else ""
+
 private fun speedLabel(s: Float) = (if (s % 1f == 0f) s.toInt().toString() else s.toString()) + "×"
 
 /** Quality / speed / captions panel, drawn on top of the whole app (see MushahadApp). */
@@ -272,8 +279,11 @@ fun PlayerSettingsPanel() {
                     val q = Players.chosenQuality.value
                     SheetRow(Ic.SETTINGS, "الجودة", if (q == null) "تلقائي" else "${q}p") { page = "quality" }
                     SheetRow(Ic.PLAY, "السرعة", if (Players.speed.value == 1f) "عادي" else speedLabel(Players.speed.value)) { page = "speed" }
+                    if (Players.audioTracks().size > 1) {
+                        SheetRow(Ic.SOUND, "الصوت", Players.audioLabel()?.let { if (it == "عربي") "عربي مدبلج" else it } ?: "الأصلي") { page = "audio" }
+                    }
                     val c = Players.chosenCaption.value
-                    SheetRow(Ic.CC, "الترجمة", c?.let { it.label + if (it.auto) " (تلقائية)" else "" } ?: "مقفولة") { page = "cc" }
+                    SheetRow(Ic.CC, "الترجمة", c?.let { capLabel(it) } ?: "مقفولة") { page = "cc" }
                 }
                 "quality" -> {
                     SheetTitle("الجودة")
@@ -288,12 +298,24 @@ fun PlayerSettingsPanel() {
                         Option(if (s == 1f) "عادي" else speedLabel(s), Players.speed.value == s) { Players.setSpeed(s); onClose() }
                     }
                 }
+                "audio" -> {
+                    SheetTitle("الصوت")
+                    Players.audioTracks().forEach { t ->
+                        val label = when {
+                            t.original -> "الأصلي (${t.label})"
+                            t.arabic -> "عربي مدبلج"
+                            else -> t.label + " (مدبلج)"
+                        }
+                        val selected = if (t.original) Players.chosenAudio.value == null else Players.chosenAudio.value == t.id
+                        Option(label, selected) { Players.setAudio(t.id); onClose() }
+                    }
+                }
                 "cc" -> {
                     SheetTitle("الترجمة")
                     Option("مقفولة", Players.chosenCaption.value == null) { Players.setCaption(null); onClose() }
                     val list = Players.captions()
                     list.forEach { c ->
-                        Option(c.label + if (c.auto) " (تلقائية)" else "", Players.chosenCaption.value == c) { Players.setCaption(c); onClose() }
+                        Option(capLabel(c), Players.chosenCaption.value == c) { Players.setCaption(c); onClose() }
                     }
                     if (list.isEmpty()) Text("الفيديو ده مفيهوش ترجمة", style = G.t(13, color = G.muted), modifier = Modifier.padding(20.dp))
                 }

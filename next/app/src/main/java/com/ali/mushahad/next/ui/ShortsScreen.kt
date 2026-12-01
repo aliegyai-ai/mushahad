@@ -96,7 +96,7 @@ fun ShortsScreen() {
         suspend fun prepare(p: androidx.media3.exoplayer.ExoPlayer, v: Vid): Boolean {
             if (loadedUrl[p] == v.url) return true
             val info = Repo.streamInfo(v.url)
-            val src = Players.mediaSource(info, maxHeight = 720) ?: return false
+            val src = Players.mediaSource(info, maxHeight = 720, audioTrack = com.ali.mushahad.next.player.AudioPick.defaultTrack(info)) ?: return false
             p.playWhenReady = false
             p.setMediaSource(src)
             p.prepare()
