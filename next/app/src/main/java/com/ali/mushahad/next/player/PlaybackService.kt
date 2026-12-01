@@ -33,9 +33,10 @@ class PlaybackService : MediaSessionService() {
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = session
 
     override fun onTaskRemoved(rootIntent: Intent?) {
-        // swiped away from recent apps while paused: stop completely
-        val p = session?.player
-        if (p == null || !p.playWhenReady || p.mediaItemCount == 0) stopSelf()
+        // the app was closed (swiped away from recent apps): stop the sound and the notification
+        Players.stopMain()
+        session?.player?.stop()
+        stopSelf()
     }
 
     override fun onDestroy() {

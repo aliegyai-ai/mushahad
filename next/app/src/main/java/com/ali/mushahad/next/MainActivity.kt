@@ -71,6 +71,12 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        // leaving the app for good (back out of it / closed) stops playback;
+        // only the home button or locking the screen keep it going
+        if (isFinishing && !isChangingConfigurations) {
+            Players.stopMain()
+            Players.pauseSecondary()
+        }
         controller?.let { MediaController.releaseFuture(it) }
         controller = null
         super.onDestroy()
