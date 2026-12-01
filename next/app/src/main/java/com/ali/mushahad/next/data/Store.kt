@@ -17,6 +17,8 @@ object Store {
     val history = mutableStateListOf<Vid>()
     val saved = mutableStateListOf<Vid>()
     val liked = mutableStateListOf<String>()
+    val playlists = mutableStateListOf<Playlist>()
+    val autoplay = mutableStateOf(true)
     val noMusic = mutableStateOf(true)
     val previewOnWifiOnly = mutableStateOf(false)
 
@@ -29,9 +31,11 @@ object Store {
         history.addAll(readArray("history.json").map { Vid.fromJson(it) })
         saved.addAll(readArray("saved.json").map { Vid.fromJson(it) })
         liked.addAll(readArray("liked.json").map { it.optString("url") })
+        playlists.addAll(readArray("playlists.json").map { Playlist.fromJson(it) })
         val prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
         noMusic.value = prefs.getBoolean("noMusic", true)
         previewOnWifiOnly.value = prefs.getBoolean("previewWifi", false)
+        autoplay.value = prefs.getBoolean("autoplay", true)
     }
 
     fun isSubscribed(url: String) = url.isNotBlank() && subscriptions.any { sameChannel(it.url, url) }
@@ -86,6 +90,60 @@ object Store {
     fun toggleLike(url: String) {
         if (!liked.remove(url)) liked.add(url)
         save("liked.json", liked.map { org.json.JSONObject().put("url", it) })
+    }
+
+    // ---- playlists ----
+
+    private fun savePlaylists() = save("playlists.json", playlists.map { it.toJson() })
+
+    fun playlist(id: String) = playlists.firstOrNull { it.id == id }
+
+    fun createPlaylist(name: String, first: Vid? = null, sourceUrl: String = "", items: List<Vid> = emptyList()): Playlist {
+        val p = Playlist(
+            java.util.UUID.randomUUID().toString(), name.trim().ifBlank { "قايمة جديدة" },
+            (listOfNotNull(first) + items).filter { it.url.isNotBlank() }.distinctBy { it.url },
+            System.currentTimeMillis(), sourceUrl
+        )
+        playlists.add(0, p)
+        savePlaylists()
+        return p
+    }
+
+    fun inPlaylist(id: String, url: String) = playlist(id)?.items?.any { it.url == url } == true
+
+    fun toggleInPlaylist(id: String, vid: Vid) {
+        val i = playlists.indexOfFirst { it.id == id }
+        if (i < 0) return
+        val p = playlists[i]
+        playlists[i] = if (p.items.any { it.url == vid.url }) p.copy(items = p.items.filterNot { it.url == vid.url })
+        else p.copy(items = p.items + vid)
+        savePlaylists()
+    }
+
+    fun removeFromPlaylist(id: String, url: String) {
+        val i = playlists.indexOfFirst { it.id == id }
+        if (i < 0) return
+        playlists[i] = playlists[i].copy(items = playlists[i].items.filterNot { it.url == url })
+        savePlaylists()
+    }
+
+    fun renamePlaylist(id: String, name: String) {
+        val i = playlists.indexOfFirst { it.id == id }
+        if (i < 0 || name.isBlank()) return
+        playlists[i] = playlists[i].copy(name = name.trim())
+        savePlaylists()
+    }
+
+    fun deletePlaylist(id: String) {
+        playlists.removeAll { it.id == id }
+        savePlaylists()
+    }
+
+    fun isPlaylistSaved(sourceUrl: String) = sourceUrl.isNotBlank() && playlists.any { it.sourceUrl == sourceUrl }
+
+    fun setAutoplay(context: Context, on: Boolean) {
+        autoplay.value = on
+        context.getSharedPreferences("settings", Context.MODE_PRIVATE).edit().putBoolean("autoplay", on).apply()
     }
 
     fun setNoMusic(context: Context, on: Boolean) {

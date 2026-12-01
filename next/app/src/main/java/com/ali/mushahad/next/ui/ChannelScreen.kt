@@ -77,6 +77,25 @@ fun ChannelScreen(start: Channel) {
     var tab by remember(start.url) { mutableStateOf(0) } // 0 videos, 1 shorts
     val videos = remember(start.url) { TabState() }
     val shorts = remember(start.url) { TabState() }
+    val lists = remember(start.url) { mutableStateListOf<com.ali.mushahad.next.data.RemotePlaylist>() }
+    var listsNext by remember(start.url) { mutableStateOf<org.schabi.newpipe.extractor.Page?>(null) }
+    var listsLoading by remember(start.url) { mutableStateOf(false) }
+    var listsStarted by remember(start.url) { mutableStateOf(false) }
+    var listsDone by remember(start.url) { mutableStateOf(false) }
+
+    fun loadLists() {
+        val h = page?.playlistsTab ?: run { listsDone = true; return }
+        if (listsLoading || listsDone) return
+        listsLoading = true; listsStarted = true
+        scope.launch {
+            try {
+                val r = Repo.channelPlaylists(h, listsNext)
+                lists.addAll(r.items.filter { n -> lists.none { it.url == n.url } })
+                listsNext = r.next
+                listsDone = r.next == null
+            } catch (_: Exception) { listsDone = true } finally { listsLoading = false }
+        }
+    }
     val grid = rememberLazyGridState()
 
     fun loadMore(s: TabState, isShorts: Boolean) {
@@ -109,14 +128,18 @@ fun ChannelScreen(start: Channel) {
         }
     }
     LaunchedEffect(tab, page) {
+        if (page == null) return@LaunchedEffect
+        if (tab == 2) { if (!listsStarted) loadLists(); return@LaunchedEffect }
         val s = if (tab == 0) videos else shorts
-        if (page != null && !s.started) loadMore(s, tab == 1)
+        if (!s.started) loadMore(s, tab == 1)
     }
     // load the next page when you get near the end
     LaunchedEffect(grid, tab) {
         snapshotFlow { grid.layoutInfo.visibleItemsInfo.lastOrNull()?.index to grid.layoutInfo.totalItemsCount }
             .collect { (last, total) ->
-                if (last != null && total > 0 && last >= total - 4) loadMore(if (tab == 0) videos else shorts, tab == 1)
+                if (last != null && total > 0 && last >= total - 4) {
+                    if (tab == 2) loadLists() else loadMore(if (tab == 0) videos else shorts, tab == 1)
+                }
             }
     }
 
@@ -138,6 +161,7 @@ fun ChannelScreen(start: Channel) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     TabChip("الفيديوهات", tab == 0) { tab = 0 }
                     if (p == null || p.shortsTab != null) TabChip("Shorts", tab == 1) { tab = 1 }
+                    if (p != null && p.playlistsTab != null) TabChip("قوايم التشغيل", tab == 2) { tab = 2 }
                 }
             }
             if (error) {
@@ -145,7 +169,22 @@ fun ChannelScreen(start: Channel) {
                     Text("معرفناش نفتح القناة دي. اتأكد من النت وجرّب تاني.", style = G.t(14, color = G.muted), modifier = Modifier.padding(24.dp))
                 }
             }
-            if (tab == 0) {
+            if (tab == 2) {
+                itemsIndexed(lists.toList().distinctBy { it.url }, key = { _, l -> "l:" + l.url }, span = { _, _ -> GridItemSpan(3) }) { _, l ->
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp).clip(RoundedCornerShape(12.dp)).clickable { openPlaylist(PlaylistRef(remote = l)) }) {
+                        PlaylistCard("", "", l.thumb, l.count.toInt(), width = 160.dp) { openPlaylist(PlaylistRef(remote = l)) }
+                        Column(Modifier.weight(1f).padding(start = 10.dp, top = 4.dp)) {
+                            Text(l.name, style = G.t(14, FontWeight.SemiBold), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            if (l.count >= 0) Text("${l.count} فيديو", style = G.t(12, color = G.muted))
+                        }
+                    }
+                }
+                if (listsLoading) item(span = { GridItemSpan(3) }) {
+                    Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = G.accent) }
+                } else if (listsStarted && lists.isEmpty()) item(span = { GridItemSpan(3) }) {
+                    Text("القناة دي معندهاش قوايم تشغيل.", style = G.t(14, color = G.muted), modifier = Modifier.padding(24.dp))
+                }
+            } else if (tab == 0) {
                 itemsIndexed(current.items.toList().uniq(), key = { _, v -> "v:" + v.url }, span = { _, _ -> GridItemSpan(3) }) { _, v ->
                     Box(Modifier.padding(horizontal = 12.dp)) { RelatedRow(v) }
                 }
@@ -167,11 +206,11 @@ fun ChannelScreen(start: Channel) {
                     }
                 }
             }
-            if (current.loading || (page == null && !error)) {
+            if (tab != 2 && (current.loading || (page == null && !error))) {
                 item(span = { GridItemSpan(3) }) {
                     Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = G.accent) }
                 }
-            } else if (current.started && current.items.isEmpty()) {
+            } else if (tab != 2 && current.started && current.items.isEmpty()) {
                 item(span = { GridItemSpan(3) }) {
                     Text(if (current.failed) "معرفناش نجيب الفيديوهات. جرّب تاني." else "مفيش حاجة هنا لسه.", style = G.t(14, color = G.muted), modifier = Modifier.padding(24.dp))
                 }

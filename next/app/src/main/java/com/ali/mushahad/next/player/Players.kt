@@ -18,6 +18,7 @@ import androidx.media3.exoplayer.source.MergingMediaSource
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import com.ali.mushahad.next.data.Net
 import com.ali.mushahad.next.data.Vid
+import kotlinx.coroutines.launch
 import org.schabi.newpipe.extractor.MediaFormat
 import org.schabi.newpipe.extractor.stream.AudioTrackType
 import org.schabi.newpipe.extractor.stream.DeliveryMethod
@@ -54,13 +55,84 @@ object Players {
     private var lastInfo: StreamInfo? = null
     private var fallbackStep = 0
 
+    // ---- queue (playlist) and autoplay ----
+
+    /** Videos playing one after another (a playlist); empty = single video. */
+    val queue = mutableStateOf<List<Vid>>(emptyList())
+    val queueName = mutableStateOf("")
+    val queueIndex = mutableStateOf(-1)
+
+    /** What autoplay will start when this video ends (first suitable «التالي» video). */
+    val upNext = mutableStateOf<Vid?>(null)
+
+    private var appContext: Context? = null
+    private val scope = kotlinx.coroutines.MainScope()
+
+    fun setQueue(list: List<Vid>, start: Int, name: String) {
+        queue.value = list
+        queueIndex.value = start
+        queueName.value = name
+    }
+
+    fun clearQueue() {
+        queue.value = emptyList()
+        queueIndex.value = -1
+        queueName.value = ""
+    }
+
+    fun hasNext() = (queueIndex.value >= 0 && queueIndex.value + 1 < queue.value.size) ||
+        (com.ali.mushahad.next.data.Store.autoplay.value && upNext.value != null)
+
+    fun hasPrevious() = queueIndex.value > 0
+
+    fun playNext() {
+        val q = queue.value
+        val i = queueIndex.value
+        when {
+            i >= 0 && i + 1 < q.size -> { queueIndex.value = i + 1; playVid(q[i + 1]) }
+            com.ali.mushahad.next.data.Store.autoplay.value -> upNext.value?.let { clearQueue(); playVid(it) }
+        }
+    }
+
+    fun playPrevious() {
+        val i = queueIndex.value
+        if (i > 0) { queueIndex.value = i - 1; playVid(queue.value[i - 1]) }
+    }
+
+    /** Loads and plays a video even when the watch page is closed (mini player / background). */
+    fun playVid(vid: Vid) {
+        val ctx = appContext ?: return
+        nowPlaying.value = vid
+        scope.launch {
+            try {
+                val info = com.ali.mushahad.next.data.Repo.streamInfo(vid.url)
+                if (nowPlaying.value?.url != vid.url) return@launch
+                val full = Vid.from(info).copy(thumb = vid.thumb.ifBlank { Vid.best(info.thumbnails) })
+                if (loadedUrl != vid.url) playMain(ctx, full, info)
+                com.ali.mushahad.next.data.Store.addHistory(full)
+            } catch (e: Exception) {
+                mainError.value = "معرفناش نشغّل الفيديو ده. اتأكد من النت."
+            }
+        }
+    }
+
+    private fun pickUpNext(info: StreamInfo) {
+        val watched = com.ali.mushahad.next.data.Store.history.take(200).map { it.url }.toHashSet()
+        upNext.value = info.relatedItems.filterIsInstance<org.schabi.newpipe.extractor.stream.StreamInfoItem>()
+            .map { Vid.from(it) }
+            .filter { !it.isShort && !it.isLive && it.url !in watched && com.ali.mushahad.next.data.Repo.isClean(it) }
+            .firstOrNull()
+    }
+
     fun main(context: Context): ExoPlayer = mainPlayer ?: build(context).also { p ->
         mainPlayer = p
+        appContext = context.applicationContext
         p.addListener(object : Player.Listener {
             override fun onPlayerError(error: PlaybackException) = fallBack(p)
 
             override fun onPlaybackStateChanged(state: Int) {
                 if (state == Player.STATE_READY) mainError.value = null
+                if (state == Player.STATE_ENDED) playNext()
             }
         })
     }
@@ -185,6 +257,7 @@ object Players {
         lastInfo = info
         fallbackStep = 0
         mainError.value = null
+        pickUpNext(info)
         chosenQuality.value = null
         chosenCaption.value = null
         player.setPlaybackSpeed(speed.value)
@@ -203,6 +276,8 @@ object Players {
 
     fun stopMain() {
         watchToken++
+        clearQueue()
+        upNext.value = null
         mainPlayer?.stop()
         mainPlayer?.clearMediaItems()
         loadedUrl = null

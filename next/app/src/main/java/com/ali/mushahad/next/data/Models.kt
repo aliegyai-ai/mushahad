@@ -90,6 +90,23 @@ data class Channel(val url: String, val name: String, val avatar: String) {
     }
 }
 
+/** A playlist kept on the phone (yours, or a copy of a channel's playlist). */
+data class Playlist(val id: String, val name: String, val items: List<Vid>, val createdAt: Long, val sourceUrl: String = "") {
+    fun toJson(): JSONObject = JSONObject().put("id", id).put("name", name).put("at", createdAt).put("src", sourceUrl)
+        .put("items", org.json.JSONArray().apply { items.forEach { put(it.toJson()) } })
+
+    companion object {
+        fun fromJson(o: JSONObject) = Playlist(
+            o.optString("id"), o.optString("name"),
+            o.optJSONArray("items")?.let { a -> (0 until a.length()).map { Vid.fromJson(a.getJSONObject(it)) } } ?: emptyList(),
+            o.optLong("at"), o.optString("src")
+        )
+    }
+}
+
+/** A playlist as YouTube lists it (on a channel page). */
+data class RemotePlaylist(val url: String, val name: String, val thumb: String, val count: Long, val uploader: String)
+
 /** One block of the home page: a video card or a grid of four Shorts. */
 sealed class FeedEntry {
     data class Video(val vid: Vid) : FeedEntry()

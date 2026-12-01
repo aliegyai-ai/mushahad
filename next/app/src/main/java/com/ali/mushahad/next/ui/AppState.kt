@@ -6,6 +6,9 @@ import com.ali.mushahad.next.data.Vid
 
 enum class Tab { HOME, SHORTS, SUBS, YOU }
 
+/** Either one of your playlists (id) or a YouTube playlist (url). */
+data class PlaylistRef(val localId: String? = null, val remote: com.ali.mushahad.next.data.RemotePlaylist? = null)
+
 /** UI navigation state, kept in one place so screens survive tab switches. */
 object AppState {
     val tab = mutableStateOf(Tab.HOME)
@@ -20,6 +23,15 @@ object AppState {
 
     /** Channel page shown on top (null = closed). */
     val channelOpen = mutableStateOf<com.ali.mushahad.next.data.Channel?>(null)
+
+    /** Playlist page on top: a local playlist id, or a YouTube playlist (null = closed). */
+    val playlistOpen = mutableStateOf<PlaylistRef?>(null)
+
+    /** «قايمة جديدة» name box (from «أنت»). */
+    val newPlaylist = mutableStateOf(false)
+
+    /** «أضف لقايمة» panel for this video. */
+    val addToPlaylist = mutableStateOf<Vid?>(null)
 
     /** ⚙ player menu (quality / speed / captions) open. */
     val playerMenu = mutableStateOf(false)

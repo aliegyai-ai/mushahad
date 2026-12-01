@@ -35,6 +35,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -152,7 +153,18 @@ fun WatchScreen(landscape: Boolean) {
                         }
                     }
                 }
-                item { Text("التالي", style = G.t(15, FontWeight.Bold)) }
+                if (Players.queue.value.isNotEmpty()) item { QueueCard() }
+                item {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("التالي", style = G.t(15, FontWeight.Bold), modifier = Modifier.weight(1f))
+                        Text("تشغيل تلقائي", style = G.t(12, color = G.muted))
+                        Spacer(Modifier.width(6.dp))
+                        androidx.compose.material3.Switch(
+                            checked = Store.autoplay.value, onCheckedChange = { Store.setAutoplay(context, it) },
+                            colors = androidx.compose.material3.SwitchDefaults.colors(checkedThumbColor = G.accentInk, checkedTrackColor = G.accent)
+                        )
+                    }
+                }
                 val related = info?.relatedItems?.filterIsInstance<StreamInfoItem>()?.map { Vid.from(it) }?.filter(Repo::isClean) ?: emptyList()
                 items(related.uniq(), key = { "r:" + it.url }) { r -> RelatedRow(r) }
                 if (info == null && error == null) items(4) { RelatedSkeleton() }
@@ -201,7 +213,8 @@ private fun ActionPills(vid: Vid, info: StreamInfo?) {
         P(Ic.SHARE, "مشاركة", false) {
             context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, vid.title + "\n" + vid.url), "مشاركة"))
         },
-        P(Ic.SAVE, if (saved) "محفوظ" else "حفظ", saved) { Store.toggleSaved(vid) }
+        P(Ic.SAVE, if (saved || Store.playlists.any { p -> p.items.any { it.url == vid.url } }) "محفوظ" else "حفظ",
+            saved || Store.playlists.any { p -> p.items.any { it.url == vid.url } }) { AppState.addToPlaylist.value = vid }
     )
     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         items(pills) { p ->
@@ -248,6 +261,42 @@ private fun RelatedSkeleton() {
             Box(Modifier.fillMaxWidth(0.7f).height(12.dp).clip(RoundedCornerShape(6.dp)).background(c))
             Spacer(Modifier.height(9.dp))
             Box(Modifier.fillMaxWidth(0.45f).height(10.dp).clip(RoundedCornerShape(5.dp)).background(c))
+        }
+    }
+}
+
+/** «من قايمة …» box: where you are in the playlist and what plays next. */
+@Composable
+private fun QueueCard() {
+    val q = Players.queue.value
+    val i = Players.queueIndex.value
+    var expanded by remember { mutableStateOf(false) }
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(G.surface).border(1.dp, G.accentSoft, RoundedCornerShape(16.dp))) {
+        Row(Modifier.fillMaxWidth().clickable { expanded = !expanded }.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Ic.of(Ic.PLAYLIST), null, tint = G.accent, modifier = Modifier.size(20.dp))
+            Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
+                Text(Players.queueName.value, style = G.t(14, FontWeight.Bold), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                val nextTitle = q.getOrNull(i + 1)?.title
+                Text(
+                    "${i + 1} من ${q.size}" + (nextTitle?.let { " · التالي: $it" } ?: " · آخر فيديو"),
+                    style = G.t(11, color = G.muted), maxLines = 1, overflow = TextOverflow.Ellipsis
+                )
+            }
+            Icon(Ic.of(Ic.CHEV_DOWN), null, tint = G.muted, modifier = Modifier.size(20.dp).then(if (expanded) Modifier.graphicsLayer { rotationZ = 180f } else Modifier))
+        }
+        if (expanded) {
+            q.forEachIndexed { k, v ->
+                Row(
+                    Modifier.fillMaxWidth().background(if (k == i) G.accentSoft else Color.Transparent)
+                        .clickable { Players.queueIndex.value = k; Players.playVid(v) }
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(if (k == i) "▶" else "${k + 1}", style = G.t(11, color = if (k == i) G.accent else G.muted), modifier = Modifier.width(24.dp))
+                    Box(Modifier.width(88.dp).aspectRatio(16f / 9f).clip(RoundedCornerShape(8.dp))) { Img(v.thumb, Modifier.fillMaxSize()) }
+                    Text(v.title, style = G.t(12, if (k == i) FontWeight.Bold else FontWeight.Normal), maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 10.dp))
+                }
+            }
         }
     }
 }

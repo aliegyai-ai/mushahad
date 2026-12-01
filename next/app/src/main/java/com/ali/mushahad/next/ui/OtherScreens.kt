@@ -237,6 +237,25 @@ fun YouScreen() {
                 )
             }
         }
+        item { Section("قوايم التشغيل", Store.playlists.size) }
+        item {
+            LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                item(key = "new") {
+                    Column(Modifier.width(120.dp).clip(RoundedCornerShape(12.dp)).clickable { AppState.newPlaylist.value = true }) {
+                        Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(12.dp)).background(G.surface2), contentAlignment = Alignment.Center) {
+                            Icon(Ic.of(Ic.PLUS), null, tint = G.accent, modifier = Modifier.size(28.dp))
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        Text("قايمة جديدة", style = G.t(13, FontWeight.SemiBold, G.accent))
+                    }
+                }
+                items(Store.playlists.toList(), key = { "pl:" + it.id }) { p ->
+                    PlaylistCard(p.name, "${p.items.size} فيديو", p.items.firstOrNull()?.thumb ?: "", p.items.size) {
+                        openPlaylist(PlaylistRef(localId = p.id))
+                    }
+                }
+            }
+        }
         item { Section("السجل", Store.history.size) }
         item {
             LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -295,6 +314,7 @@ fun ItemSheet() {
                 Triple(Ic.PLAY, "تشغيل") { openVideo(v) },
                 Triple(Ic.MUSIC_OFF, "تشغيل بدون موسيقى") { Store.setNoMusic(context, true); openVideo(v) },
                 Triple(Ic.SAVE, if (Store.isSaved(v.url)) "شيله من المحفوظة" else "حفظ") { Store.toggleSaved(v) },
+                Triple(Ic.PLAYLIST, "أضف لقايمة تشغيل") { AppState.addToPlaylist.value = v },
                 Triple(Ic.SHARE, "مشاركة") {
                     context.startActivity(android.content.Intent.createChooser(android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain").putExtra(android.content.Intent.EXTRA_TEXT, v.url), "مشاركة"))
                 },

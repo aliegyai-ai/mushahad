@@ -81,7 +81,8 @@ object Repo {
         val url: String, val name: String, val avatar: String, val banner: String,
         val subscribers: Long, val description: String, val verified: Boolean,
         val videosTab: org.schabi.newpipe.extractor.linkhandler.ListLinkHandler?,
-        val shortsTab: org.schabi.newpipe.extractor.linkhandler.ListLinkHandler?
+        val shortsTab: org.schabi.newpipe.extractor.linkhandler.ListLinkHandler?,
+        val playlistsTab: org.schabi.newpipe.extractor.linkhandler.ListLinkHandler? = null
     )
 
     /** One page of a channel tab plus the key for the next page (null = no more). */
@@ -95,7 +96,8 @@ object Repo {
             avatar = Vid.best(info.avatars), banner = Vid.best(info.banners),
             subscribers = info.subscriberCount, description = info.description ?: "",
             verified = info.isVerified,
-            videosTab = tab(ChannelTabs.VIDEOS), shortsTab = tab(ChannelTabs.SHORTS)
+            videosTab = tab(ChannelTabs.VIDEOS), shortsTab = tab(ChannelTabs.SHORTS),
+            playlistsTab = tab(ChannelTabs.PLAYLISTS)
         )
     }
 
@@ -115,6 +117,47 @@ object Repo {
                 .map { Vid.from(it, ch.name, ch.url).copy(avatar = ch.avatar, isShort = shorts || it.isShortFormContent) },
             next?.takeIf { org.schabi.newpipe.extractor.Page.isValid(it) }
         )
+    }
+
+    data class PlaylistsPage(val items: List<RemotePlaylist>, val next: org.schabi.newpipe.extractor.Page?)
+
+    suspend fun channelPlaylists(
+        handler: org.schabi.newpipe.extractor.linkhandler.ListLinkHandler, page: org.schabi.newpipe.extractor.Page?
+    ): PlaylistsPage = withContext(Dispatchers.IO) {
+        val (items, next) = if (page == null) {
+            val info = ChannelTabInfo.getInfo(yt, handler)
+            info.relatedItems to info.nextPage
+        } else {
+            val more = ChannelTabInfo.getMoreItems(yt, handler, page)
+            more.items to more.nextPage
+        }
+        PlaylistsPage(
+            items.filterIsInstance<org.schabi.newpipe.extractor.playlist.PlaylistInfoItem>().map {
+                RemotePlaylist(it.url, it.name ?: "", Vid.best(it.thumbnails), it.streamCount, it.uploaderName ?: "")
+            },
+            next?.takeIf { org.schabi.newpipe.extractor.Page.isValid(it) }
+        )
+    }
+
+    data class PlaylistPage(val name: String, val uploader: String, val count: Long, val items: List<Vid>, val next: org.schabi.newpipe.extractor.Page?)
+
+    /** A YouTube playlist, page by page (first call with page = null). */
+    suspend fun playlist(url: String, page: org.schabi.newpipe.extractor.Page?): PlaylistPage = withContext(Dispatchers.IO) {
+        if (page == null) {
+            val info = org.schabi.newpipe.extractor.playlist.PlaylistInfo.getInfo(yt, url)
+            PlaylistPage(
+                info.name ?: "", info.uploaderName ?: "", info.streamCount,
+                info.relatedItems.filterIsInstance<StreamInfoItem>().map { Vid.from(it) },
+                info.nextPage?.takeIf { org.schabi.newpipe.extractor.Page.isValid(it) }
+            )
+        } else {
+            val more = org.schabi.newpipe.extractor.playlist.PlaylistInfo.getMoreItems(yt, url, page)
+            PlaylistPage(
+                "", "", -1,
+                more.items.filterIsInstance<StreamInfoItem>().map { Vid.from(it) },
+                more.nextPage?.takeIf { org.schabi.newpipe.extractor.Page.isValid(it) }
+            )
+        }
     }
 
     // ------------------------------------------------------------------------------------

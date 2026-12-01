@@ -189,8 +189,12 @@ fun PlayerControls(player: ExoPlayer, landscape: Boolean, onMinimize: () -> Unit
                         }
                         IconBtn(Ic.SETTINGS, "الإعدادات", Color.White, 44.dp, 22.dp) { AppState.playerMenu.value = true; lastTouch = System.currentTimeMillis() }
                     }
-                    // center: play / pause
-                    Box(Modifier.align(Alignment.Center)) {
+                    // center: previous · play / pause · next
+                    Row(Modifier.align(Alignment.Center), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(28.dp)) {
+                    Box(Modifier.size(46.dp)) {
+                        if (Players.hasPrevious()) IconBtn(Ic.PREV, "السابق", Color.White, 46.dp, 24.dp) { Players.playPrevious(); lastTouch = System.currentTimeMillis() }
+                    }
+                    Box {
                         if (buffering) {
                             CircularProgressIndicator(color = Color.White, strokeWidth = 3.dp, modifier = Modifier.size(48.dp))
                         } else {
@@ -206,6 +210,10 @@ fun PlayerControls(player: ExoPlayer, landscape: Boolean, onMinimize: () -> Unit
                                 Icon(Ic.of(if (playing) Ic.PAUSE else Ic.PLAY, filled = true), if (playing) "إيقاف مؤقت" else "تشغيل", tint = Color.White, modifier = Modifier.size(30.dp))
                             }
                         }
+                    }
+                    Box(Modifier.size(46.dp)) {
+                        if (Players.hasNext()) IconBtn(Ic.NEXT, "التالي", Color.White, 46.dp, 24.dp) { Players.playNext(); lastTouch = System.currentTimeMillis() }
+                    }
                     }
                     // bottom: time, seek bar, full screen
                     Column(

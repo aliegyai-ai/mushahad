@@ -102,4 +102,9 @@ object Ic {
     const val FS_EXIT = "M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"
     const val CC = "M3 6h18v12H3zM10 10.5a2 2 0 1 0 0 3M17 10.5a2 2 0 1 0 0 3"
     const val CHECK = "M5 12l5 5 9-10"
+    const val SHUFFLE = "M3 7h4l10 10h4M3 17h4l3-3M14 10l3-3h4M18 4l3 3-3 3M18 14l3 3-3 3"
+    const val EDIT = "M4 20h4L19 9l-4-4L4 16zM14 6l4 4"
+    const val PLUS = "M12 5v14M5 12h14"
+    const val NEXT = "M5 5l10 7-10 7zM18 5v14"
+    const val PREV = "M19 5L9 12l10 7zM6 5v14"
 }

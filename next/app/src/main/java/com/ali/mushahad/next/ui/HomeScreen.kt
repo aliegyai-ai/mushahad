@@ -61,9 +61,24 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 
 fun openVideo(vid: Vid) {
+    // a video opened on its own leaves any playlist that was playing
+    if (Players.queue.value.none { it.url == vid.url }) Players.clearQueue()
+    else Players.queueIndex.value = Players.queue.value.indexOfFirst { it.url == vid.url }
     if (Players.nowPlaying.value?.url != vid.url) Players.nowPlaying.value = vid
     AppState.watchOpen.value = true
     AppState.searchOpen.value = false
+}
+
+/** Plays a list one video after another, starting at [start]. */
+fun playQueue(list: List<Vid>, start: Int, name: String) {
+    val l = list.uniq()
+    if (l.isEmpty()) return
+    val i = start.coerceIn(0, l.size - 1)
+    Players.setQueue(l, i, name)
+    if (Players.nowPlaying.value?.url != l[i].url) Players.nowPlaying.value = l[i]
+    AppState.watchOpen.value = true
+    AppState.searchOpen.value = false
+    AppState.playlistOpen.value = null
 }
 
 @OptIn(ExperimentalMaterial3Api::class, kotlinx.coroutines.FlowPreview::class)
