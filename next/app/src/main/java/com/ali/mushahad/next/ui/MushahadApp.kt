@@ -1,7 +1,14 @@
 package com.ali.mushahad.next.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutLinearInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -62,22 +69,37 @@ fun MushahadApp(landscape: MutableState<Boolean>) {
     Box(Modifier.fillMaxSize().background(G.bg)) {
         Column(Modifier.fillMaxSize()) {
             Box(Modifier.weight(1f).fillMaxWidth()) {
-                when (tab) {
-                    Tab.HOME -> HomeScreen()
-                    Tab.SHORTS -> ShortsScreen()
-                    Tab.SUBS -> SubscriptionsScreen()
-                    Tab.YOU -> YouScreen()
+                // tabs cross-fade instead of jumping
+                AnimatedContent(
+                    targetState = tab,
+                    transitionSpec = { fadeIn(tween(220, delayMillis = 60)) togetherWith fadeOut(tween(140)) },
+                    label = "tabs"
+                ) { t ->
+                    when (t) {
+                        Tab.HOME -> HomeScreen()
+                        Tab.SHORTS -> ShortsScreen()
+                        Tab.SUBS -> SubscriptionsScreen()
+                        Tab.YOU -> YouScreen()
+                    }
                 }
-                if (searchOpen) SearchScreen()
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = searchOpen,
+                    enter = fadeIn(tween(160)) + slideInVertically(tween(220)) { -it / 12 },
+                    exit = fadeOut(tween(140))
+                ) { SearchScreen() }
             }
-            if (nowPlaying != null && !watchOpen && tab != Tab.SHORTS) MiniPlayer()
             if (!(watchOpen && isLandscape)) BottomBar(tab)
+        }
+
+        // floating mini player (drag it, fling it away, tap to reopen)
+        if (nowPlaying != null && !watchOpen && tab != Tab.SHORTS) {
+            androidx.compose.runtime.key(nowPlaying?.url) { FloatingMiniPlayer() }
         }
 
         AnimatedVisibility(
             visible = watchOpen && nowPlaying != null,
-            enter = slideInVertically(tween(260)) { it / 3 } + fadeIn(tween(200)),
-            exit = slideOutVertically(tween(220)) { it / 3 } + fadeOut(tween(180))
+            enter = slideInVertically(spring(dampingRatio = 0.86f, stiffness = Spring.StiffnessMediumLow)) { it } + fadeIn(tween(160)),
+            exit = slideOutVertically(tween(240, easing = FastOutLinearInEasing)) { it } + fadeOut(tween(200, delayMillis = 60))
         ) {
             WatchScreen(isLandscape)
         }
@@ -114,47 +136,20 @@ private fun BottomBar(current: Tab) {
                     }.padding(vertical = 4.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
+                    val pillW by animateDpAsState(if (active) 58.dp else 34.dp, spring(dampingRatio = 0.6f, stiffness = Spring.StiffnessMedium), label = "pill")
+                    val pillC by animateColorAsState(if (active) G.accentSoft else Color.Transparent, tween(200), label = "pillC")
+                    val iconC by animateColorAsState(if (active) G.accent else G.muted, tween(200), label = "iconC")
                     Box(
-                        Modifier.width(58.dp).height(30.dp).clip(RoundedCornerShape(15.dp))
-                            .background(if (active) G.accentSoft else Color.Transparent),
+                        Modifier.width(pillW).height(30.dp).clip(RoundedCornerShape(15.dp)).background(pillC),
                         contentAlignment = Alignment.Center
                     ) {
-                        Icon(Ic.of(path), label, tint = if (active) G.accent else G.muted, modifier = Modifier.size(22.dp))
+                        Icon(Ic.of(path), label, tint = iconC, modifier = Modifier.size(22.dp))
                     }
                     Spacer(Modifier.height(3.dp))
                     Text(label, style = G.t(11, if (active) FontWeight.Bold else FontWeight.Normal, if (active) G.accent else G.muted, 1.2f))
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun MiniPlayer() {
-    val vid = Players.nowPlaying.value ?: return
-    val context = LocalContext.current
-    val player = remember { Players.main(context) }
-    val playing = rememberIsPlaying(player)
-    Column(Modifier.fillMaxWidth().background(Color(0xF0161D1A))) {
-        Row(
-            Modifier.fillMaxWidth().height(60.dp)
-                .clickable { AppState.watchOpen.value = true }
-                .padding(horizontal = 6.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Box(Modifier.width(96.dp).height(54.dp).clip(RoundedCornerShape(8.dp))) {
-                PlayerSurface(player, Modifier.fillMaxSize(), zoom = false)
-            }
-            Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
-                Text(vid.title, style = G.t(13, FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(vid.channel, style = G.t(11, color = G.muted), maxLines = 1)
-            }
-            IconBtn(if (playing) Ic.PAUSE else Ic.PLAY, if (playing) "إيقاف مؤقت" else "تشغيل", filled = true, iconSize = 20.dp) {
-                if (player.isPlaying) player.pause() else player.play()
-            }
-            IconBtn(Ic.CLOSE, "إغلاق") { Players.stopMain() }
-        }
-        Box(Modifier.fillMaxWidth().height(1.dp).background(G.line))
     }
 }
 
