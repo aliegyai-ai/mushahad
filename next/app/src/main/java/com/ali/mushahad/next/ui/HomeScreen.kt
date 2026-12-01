@@ -356,8 +356,8 @@ fun VideoCard(
             )
             Spacer(Modifier.height(6.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Avatar(vid.avatar, vid.channel, 34.dp)
-                Column(Modifier.weight(1f).padding(horizontal = 8.dp)) {
+                Avatar(vid.avatar, vid.channel, 34.dp, Modifier.clip(CircleShape).clickable { openChannel(com.ali.mushahad.next.data.Channel(vid.channelUrl, vid.channel, vid.avatar)) })
+                Column(Modifier.weight(1f).padding(horizontal = 8.dp).clickable { openChannel(com.ali.mushahad.next.data.Channel(vid.channelUrl, vid.channel, vid.avatar)) }) {
                     Text(vid.channel, style = G.t(13, FontWeight.Medium, G.text2), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(metaLine(vid), style = G.t(11, color = G.muted), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }

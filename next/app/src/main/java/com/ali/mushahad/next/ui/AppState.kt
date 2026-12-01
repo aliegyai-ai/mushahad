@@ -18,6 +18,9 @@ object AppState {
     val shortsList = mutableStateOf<List<Vid>>(emptyList())
     val shortsStart = mutableStateOf(0)
 
+    /** Channel page shown on top (null = closed). */
+    val channelOpen = mutableStateOf<com.ali.mushahad.next.data.Channel?>(null)
+
     /** ⚙ player menu (quality / speed / captions) open. */
     val playerMenu = mutableStateOf(false)
 

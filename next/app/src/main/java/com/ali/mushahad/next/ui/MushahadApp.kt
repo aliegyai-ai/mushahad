@@ -35,6 +35,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -56,11 +57,13 @@ fun MushahadApp(landscape: MutableState<Boolean>) {
     val isLandscape by landscape
 
     val playerMenu by AppState.playerMenu
-    BackHandler(enabled = playerMenu || sheetFor != null || watchOpen || searchOpen || tab != Tab.HOME) {
+    val channelOpen by AppState.channelOpen
+    BackHandler(enabled = playerMenu || sheetFor != null || watchOpen || channelOpen != null || searchOpen || tab != Tab.HOME) {
         when {
             playerMenu -> AppState.playerMenu.value = false
             sheetFor != null -> AppState.sheetFor.value = null
             watchOpen -> AppState.watchOpen.value = false
+            channelOpen != null -> AppState.channelOpen.value = null
             searchOpen -> AppState.searchOpen.value = false
             else -> AppState.tab.value = Tab.HOME
         }
@@ -87,6 +90,16 @@ fun MushahadApp(landscape: MutableState<Boolean>) {
                     enter = fadeIn(tween(160)) + slideInVertically(tween(220)) { -it / 12 },
                     exit = fadeOut(tween(140))
                 ) { SearchScreen() }
+                // channel page slides in from the side
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = channelOpen != null,
+                    enter = fadeIn(tween(180)) + androidx.compose.animation.slideInHorizontally(tween(260)) { -it / 4 },
+                    exit = fadeOut(tween(160)) + androidx.compose.animation.slideOutHorizontally(tween(200)) { -it / 4 }
+                ) {
+                    var last by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(channelOpen) }
+                    if (channelOpen != null) last = channelOpen
+                    last?.let { androidx.compose.runtime.key(it.url) { ChannelScreen(it) } }
+                }
             }
             if (!(watchOpen && isLandscape)) BottomBar(tab)
         }
@@ -133,6 +146,7 @@ private fun BottomBar(current: Tab) {
                         AppState.tab.value = t
                         AppState.searchOpen.value = false
                         AppState.watchOpen.value = false
+                        AppState.channelOpen.value = null
                     }.padding(vertical = 4.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {

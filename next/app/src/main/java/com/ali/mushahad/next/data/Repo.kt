@@ -74,6 +74,50 @@ object Repo {
     }
 
     // ------------------------------------------------------------------------------------
+    // Channel page
+    // ------------------------------------------------------------------------------------
+
+    data class ChannelPage(
+        val url: String, val name: String, val avatar: String, val banner: String,
+        val subscribers: Long, val description: String, val verified: Boolean,
+        val videosTab: org.schabi.newpipe.extractor.linkhandler.ListLinkHandler?,
+        val shortsTab: org.schabi.newpipe.extractor.linkhandler.ListLinkHandler?
+    )
+
+    /** One page of a channel tab plus the key for the next page (null = no more). */
+    data class TabPage(val items: List<Vid>, val next: org.schabi.newpipe.extractor.Page?)
+
+    suspend fun channel(url: String): ChannelPage = withContext(Dispatchers.IO) {
+        val info = org.schabi.newpipe.extractor.channel.ChannelInfo.getInfo(yt, url)
+        fun tab(name: String) = info.tabs.firstOrNull { it.contentFilters.contains(name) }
+        ChannelPage(
+            url = info.url, name = info.name ?: "",
+            avatar = Vid.best(info.avatars), banner = Vid.best(info.banners),
+            subscribers = info.subscriberCount, description = info.description ?: "",
+            verified = info.isVerified,
+            videosTab = tab(ChannelTabs.VIDEOS), shortsTab = tab(ChannelTabs.SHORTS)
+        )
+    }
+
+    suspend fun channelTab(
+        ch: ChannelPage, handler: org.schabi.newpipe.extractor.linkhandler.ListLinkHandler,
+        page: org.schabi.newpipe.extractor.Page?, shorts: Boolean
+    ): TabPage = withContext(Dispatchers.IO) {
+        val (items, next) = if (page == null) {
+            val info = ChannelTabInfo.getInfo(yt, handler)
+            info.relatedItems to info.nextPage
+        } else {
+            val more = ChannelTabInfo.getMoreItems(yt, handler, page)
+            more.items to more.nextPage
+        }
+        TabPage(
+            items.filterIsInstance<StreamInfoItem>()
+                .map { Vid.from(it, ch.name, ch.url).copy(avatar = ch.avatar, isShort = shorts || it.isShortFormContent) },
+            next?.takeIf { org.schabi.newpipe.extractor.Page.isValid(it) }
+        )
+    }
+
+    // ------------------------------------------------------------------------------------
     // Home feed
     // ------------------------------------------------------------------------------------
 

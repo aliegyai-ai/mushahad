@@ -165,9 +165,10 @@ fun WatchScreen(landscape: Boolean) {
 private fun ChannelRow(vid: Vid, info: StreamInfo?) {
     val channelUrl = info?.uploaderUrl ?: vid.channelUrl
     val subscribed = Store.isSubscribed(channelUrl)
+    val chObj = Channel(channelUrl, info?.uploaderName ?: vid.channel, info?.let { Vid.smallest(it.uploaderAvatars) } ?: vid.avatar)
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Avatar(info?.let { Vid.smallest(it.uploaderAvatars) } ?: vid.avatar, vid.channel, 38.dp)
-        Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
+        Avatar(chObj.avatar, vid.channel, 38.dp, Modifier.clip(androidx.compose.foundation.shape.CircleShape).clickable { openChannel(chObj) })
+        Column(Modifier.weight(1f).clickable { openChannel(chObj) }.padding(horizontal = 10.dp)) {
             Text(info?.uploaderName ?: vid.channel, style = G.t(14, FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
             val subs = info?.uploaderSubscriberCount ?: -1
             if (subs > 0) Text(fmtCount(subs) + " مشترك", style = G.t(11, color = G.muted))

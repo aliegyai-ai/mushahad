@@ -119,7 +119,7 @@ fun SearchScreen() {
 @Composable
 private fun ChannelResult(ch: Channel) {
     val subbed = Store.isSubscribed(ch.url)
-    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(G.surface).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(G.surface).clickable { openChannel(ch) }.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
         Avatar(ch.avatar, ch.name, 52.dp)
         Text(ch.name, style = G.t(15, FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(horizontal = 12.dp))
         Text(
@@ -143,7 +143,7 @@ fun SubscriptionsScreen() {
         Text("الاشتراكات", style = G.t(20, FontWeight.Bold), modifier = Modifier.statusBarsPadding().padding(horizontal = 14.dp, vertical = 12.dp))
         LazyRow(contentPadding = PaddingValues(horizontal = 14.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             items(Store.subscriptions.toList(), key = { it.url }) { ch ->
-                Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(60.dp)) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(60.dp).clip(RoundedCornerShape(10.dp)).clickable { openChannel(ch) }) {
                     Avatar(ch.avatar, ch.name, 52.dp)
                     Spacer(Modifier.height(4.dp))
                     Text(ch.name, style = G.t(11, color = G.muted), maxLines = 1, overflow = TextOverflow.Ellipsis)

@@ -207,9 +207,10 @@ fun ShortsScreen() {
                 }
                 Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = 14.dp, end = 88.dp, bottom = 22.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Avatar(v.avatar, v.channel, 32.dp)
+                        val openCh = { player.pause(); paused = true; openChannel(Channel(v.channelUrl, v.channel, v.avatar)) }
+                        Avatar(v.avatar, v.channel, 32.dp, Modifier.clip(CircleShape).clickable { openCh() })
                         Spacer(Modifier.width(8.dp))
-                        Text("@" + v.channel, style = G.t(14, FontWeight.SemiBold, Color.White), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                        Text("@" + v.channel, style = G.t(14, FontWeight.SemiBold, Color.White), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false).clickable { openCh() })
                         Spacer(Modifier.width(8.dp))
                         val subbed = Store.isSubscribed(v.channelUrl)
                         Text(
