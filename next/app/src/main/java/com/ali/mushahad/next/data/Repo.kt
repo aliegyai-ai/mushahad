@@ -300,10 +300,24 @@ object Repo {
             ordered.add(waiting.removeAt(i))
         }
 
+        // sideways rows: newest from your channels, then more like what you watch
+        val top = ordered.take(4).map { it.url }.toHashSet()
+        val subsShelf = pool.values.map { it.v }.filter { it.url !in top && Store.channelKey(it.channelUrl) in subsKeys }
+            .sortedByDescending { it.published }.take(8)
+        val usedA = subsShelf.map { it.url }.toHashSet()
+        val relShelf = related.filter { it.url !in top && it.url !in usedA && pool.containsKey(it.url) }
+            .distinctBy { it.url }.shuffled(rnd).take(8)
+        val shelves = ArrayDeque<FeedEntry.Shelf>()
+        if (subsShelf.size >= 3) shelves.add(FeedEntry.Shelf("جديد من قنواتك", subsShelf))
+        if (relShelf.size >= 3) shelves.add(FeedEntry.Shelf("محتوى جديد لك", relShelf))
+        val inShelves = shelves.flatMap { s -> s.vids.map { it.url } }.toHashSet()
+        val main = ordered.filter { it.url !in inShelves }
+
         val entries = ArrayList<FeedEntry>()
         var shortIndex = 0
-        ordered.forEachIndexed { i, v ->
+        main.forEachIndexed { i, v ->
             entries.add(FeedEntry.Video(v))
+            if ((i == 4 || i == 12) && shelves.isNotEmpty()) entries.add(shelves.removeFirst())
             if ((i == 1 || (i > 1 && (i - 1) % 5 == 0)) && shortIndex + 4 <= shorts.size) {
                 entries.add(FeedEntry.Shorts(shorts.subList(shortIndex, shortIndex + 4)))
                 shortIndex += 4

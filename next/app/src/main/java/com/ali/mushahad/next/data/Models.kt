@@ -120,4 +120,6 @@ data class RemotePlaylist(val url: String, val name: String, val thumb: String, 
 sealed class FeedEntry {
     data class Video(val vid: Vid) : FeedEntry()
     data class Shorts(val shorts: List<Vid>) : FeedEntry()
+    /** A row you swipe sideways, with its own title. */
+    data class Shelf(val title: String, val vids: List<Vid>) : FeedEntry()
 }

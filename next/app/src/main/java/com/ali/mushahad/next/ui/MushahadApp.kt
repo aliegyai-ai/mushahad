@@ -1,5 +1,13 @@
 package com.ali.mushahad.next.ui
 
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
+import kotlinx.coroutines.launch
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -184,21 +192,63 @@ private fun TopHeader(current: Tab) {
             IconBtn(Ic.SEARCH, "بحث", G.text, 48.dp, 25.dp) { AppState.searchOpen.value = true }
         }
         val tabs = listOf(Tab.HOME to "الصفحة الرئيسية", Tab.SUBS to "الاشتراكات", Tab.LIVE to "مباشر", Tab.MORE to "المزيد")
-        Row(
-            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 10.dp).padding(top = 2.dp, bottom = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically
-        ) {
-            tabs.forEach { (t, label) ->
-                val on = t == current
-                Text(
-                    label,
-                    style = G.t(16, FontWeight.Medium, if (on) G.text else Color(0xFFE6E6E6), 1.2f),
-                    modifier = Modifier.clip(RoundedCornerShape(19.dp))
-                        .then(if (on) Modifier.background(G.tabOn).border(1.dp, G.tabOnLine, RoundedCornerShape(19.dp)) else Modifier)
-                        .clickable { goTab(t) }
-                        .padding(horizontal = 14.dp, vertical = 8.dp)
-                )
-            }
+        LiquidTabs(tabs, current)
+    }
+}
+
+/** Tab pills with a bubble that stretches toward the new tab and then catches up, like a drop of water. */
+@Composable
+private fun LiquidTabs(tabs: List<Pair<Tab, String>>, current: Tab) {
+    val bounds = remember { androidx.compose.runtime.mutableStateMapOf<Tab, androidx.compose.ui.geometry.Rect>() }
+    var rowOrigin by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
+    val left = remember { androidx.compose.animation.core.Animatable(0f) }
+    val right = remember { androidx.compose.animation.core.Animatable(0f) }
+    var placed by remember { mutableStateOf(false) }
+    val target = bounds[current]
+    LaunchedEffect(target) {
+        val r = target ?: return@LaunchedEffect
+        if (!placed) { left.snapTo(r.left); right.snapTo(r.right); placed = true; return@LaunchedEffect }
+        val goingRight = r.left > left.value
+        val fast = androidx.compose.animation.core.spring<Float>(dampingRatio = 0.72f, stiffness = 900f)
+        val slow = androidx.compose.animation.core.spring<Float>(dampingRatio = 0.62f, stiffness = 260f)
+        kotlinx.coroutines.coroutineScope {
+            launch { left.animateTo(r.left, if (goingRight) slow else fast) }
+            launch { right.animateTo(r.right, if (goingRight) fast else slow) }
+        }
+    }
+    Row(
+        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 10.dp).padding(top = 2.dp, bottom = 8.dp)
+            .onGloballyPositioned { rowOrigin = it.positionInRoot() }
+            .drawBehind {
+                if (!placed || target == null) return@drawBehind
+                val l = left.value - rowOrigin.x
+                val w = right.value - left.value
+                val h = target.height
+                // a little squash while it travels
+                val stretch = ((w - target.width) / target.width.coerceAtLeast(1f)).coerceIn(0f, 1f)
+                val hh = h * (1f - 0.12f * stretch)
+                val top = target.top - rowOrigin.y + (h - hh) / 2f
+                val rad = androidx.compose.ui.geometry.CornerRadius(hh / 2f)
+                drawRoundRect(G.tabOn, androidx.compose.ui.geometry.Offset(l, top), androidx.compose.ui.geometry.Size(w, hh), rad)
+                drawRoundRect(G.tabOnLine, androidx.compose.ui.geometry.Offset(l, top), androidx.compose.ui.geometry.Size(w, hh), rad,
+                    style = androidx.compose.ui.graphics.drawscope.Stroke(1.dp.toPx()))
+            },
+        horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically
+    ) {
+        tabs.forEach { (t, label) ->
+            val on = t == current
+            Text(
+                label,
+                style = G.t(16, FontWeight.Medium, if (on) G.text else Color(0xFFE6E6E6), 1.2f),
+                modifier = Modifier
+                    .onGloballyPositioned { c ->
+                        val p = c.positionInRoot()
+                        bounds[t] = androidx.compose.ui.geometry.Rect(p.x, p.y, p.x + c.size.width, p.y + c.size.height)
+                    }
+                    .clip(RoundedCornerShape(19.dp))
+                    .clickable { goTab(t) }
+                    .padding(horizontal = 14.dp, vertical = 8.dp)
+            )
         }
     }
 }

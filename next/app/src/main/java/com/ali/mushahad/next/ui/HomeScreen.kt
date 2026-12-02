@@ -244,7 +244,7 @@ fun HomeScreen() {
                     if (Store.subscriptions.isEmpty() && Store.history.isEmpty()) {
                         item(key = "import") { ImportHint() }
                     }
-                    itemsIndexed(entries, key = { i, e -> if (e is FeedEntry.Video) "v:" + e.vid.url else "s:$i" }) { _, e ->
+                    itemsIndexed(entries, key = { i, e -> when (e) { is FeedEntry.Video -> "v:" + e.vid.url; is FeedEntry.Shelf -> "r:$i:" + e.title; else -> "s:$i" } }) { _, e ->
                         when (e) {
                             is FeedEntry.Video -> VideoCard(
                                 e.vid,
@@ -257,6 +257,7 @@ fun HomeScreen() {
                                 }
                             )
                             is FeedEntry.Shorts -> ShortsGrid(e.shorts)
+                            is FeedEntry.Shelf -> VideoShelf(e.title, e.vids)
                         }
                     }
                 }
@@ -366,6 +367,37 @@ fun VideoCard(
                 IconBtn(Ic.LIKE, "أعجبني", G.text, 44.dp, 24.dp, filled = liked) { Store.toggleLike(vid.url) }
                 IconBtn(Ic.COMMENT, "التعليقات", G.text, 44.dp, 24.dp) { openVideo(vid) }
                 IconBtn(Ic.SAVE, "حفظ", G.text, 44.dp, 24.dp, filled = saved) { Store.toggleSaved(vid) }
+            }
+        }
+    }
+}
+
+/** A titled row of smaller cards you swipe sideways, like YouTube's «محتوى جديد لك». */
+@Composable
+fun VideoShelf(title: String, vids: List<Vid>) {
+    Column(Modifier.fillMaxWidth()) {
+        Text(title, style = G.t(20, FontWeight.Bold, line = 1.2f), modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp))
+        androidx.compose.foundation.lazy.LazyRow(
+            contentPadding = PaddingValues(horizontal = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            items(vids.size, key = { "sh:" + vids[it].url }) { i ->
+                val v = vids[i]
+                Column(Modifier.fillParentMaxWidth(0.82f).clip(RoundedCornerShape(12.dp)).clickable(onClickLabel = v.title) { openVideo(v) }) {
+                    Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(12.dp))) {
+                        Img(v.thumb, Modifier.fillMaxSize())
+                        DurationBadge(v.duration, v.isLive)
+                    }
+                    Row(Modifier.padding(top = 10.dp, bottom = 4.dp), verticalAlignment = Alignment.Top) {
+                        Column(Modifier.weight(1f).padding(end = 4.dp)) {
+                            Text(v.title, style = G.t(15, FontWeight.Medium, line = 1.3f), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            Spacer(Modifier.height(4.dp))
+                            Text(v.channel, style = G.t(13, color = G.muted), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(cardMeta(v), style = G.t(13, color = G.muted), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        IconBtn(Ic.MORE_V, "خيارات أخرى", G.text, 36.dp, 20.dp) { AppState.sheetFor.value = v }
+                    }
+                }
             }
         }
     }

@@ -254,6 +254,7 @@ object Store {
                     when (e.optString("t")) {
                         "v" -> FeedEntry.Video(Vid.fromJson(e.getJSONObject("vid")))
                         "s" -> e.getJSONArray("list").let { l -> FeedEntry.Shorts((0 until l.length()).map { Vid.fromJson(l.getJSONObject(it)) }) }
+                        "r" -> e.getJSONArray("list").let { l -> FeedEntry.Shelf(e.optString("title"), (0 until l.length()).map { Vid.fromJson(l.getJSONObject(it)) }) }
                         else -> null
                     }
                 }
@@ -272,6 +273,7 @@ object Store {
                 when (e) {
                     is FeedEntry.Video -> arr.put(org.json.JSONObject().put("t", "v").put("vid", e.vid.toJson()))
                     is FeedEntry.Shorts -> arr.put(org.json.JSONObject().put("t", "s").put("list", JSONArray().apply { e.shorts.forEach { put(it.toJson()) } }))
+                    is FeedEntry.Shelf -> arr.put(org.json.JSONObject().put("t", "r").put("title", e.title).put("list", JSONArray().apply { e.vids.forEach { put(it.toJson()) } }))
                 }
             }
             val o = org.json.JSONObject().put("entries", arr).put("at", System.currentTimeMillis())
