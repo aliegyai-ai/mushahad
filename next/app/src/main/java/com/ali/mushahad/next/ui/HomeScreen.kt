@@ -1,5 +1,7 @@
 package com.ali.mushahad.next.ui
 
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.offset
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -356,7 +358,15 @@ fun VideoCard(
             )
             Spacer(Modifier.height(6.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Avatar(vid.avatar, vid.channel, 38.dp, Modifier.clip(CircleShape).clickable { openChannel(com.ali.mushahad.next.data.Channel(vid.channelUrl, vid.channel, vid.avatar)) })
+                Box(contentAlignment = Alignment.BottomCenter) {
+                    Avatar(vid.avatar, vid.channel, 38.dp,
+                        Modifier.then(if (vid.isLive) Modifier.border(2.dp, G.red, CircleShape).padding(3.dp) else Modifier)
+                            .clip(CircleShape).clickable { openChannel(com.ali.mushahad.next.data.Channel(vid.channelUrl, vid.channel, vid.avatar)) })
+                    if (vid.isLive) Text(
+                        "بث مباشر", style = G.t(9, FontWeight.Bold, Color.White, 1.1f), maxLines = 1,
+                        modifier = Modifier.offset(y = 6.dp).clip(RoundedCornerShape(3.dp)).background(G.red).padding(horizontal = 3.dp, vertical = 1.dp)
+                    )
+                }
                 Column(Modifier.weight(1f).padding(horizontal = 8.dp).clickable { openChannel(com.ali.mushahad.next.data.Channel(vid.channelUrl, vid.channel, vid.avatar)) }) {
                     Text(vid.channel, style = G.t(14, color = G.muted), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(cardMeta(vid), style = G.t(14, color = G.muted), maxLines = 1, overflow = TextOverflow.Ellipsis)

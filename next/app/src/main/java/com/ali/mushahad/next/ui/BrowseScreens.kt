@@ -45,6 +45,8 @@ import com.ali.mushahad.next.data.Vid
 fun SubscriptionsScreen() {
     var feed by remember { mutableStateOf<List<Vid>?>(null) }
     var showAll by remember { mutableStateOf(false) }
+    var picked by remember { mutableStateOf<String?>(null) }          // channel key picked in the row
+    var pickedVids by remember { mutableStateOf<List<Vid>?>(null) }
     LaunchedEffect(Store.subscriptions.size) {
         feed = try { Repo.subscriptionsFeed() } catch (_: Exception) { emptyList() }
     }
@@ -62,12 +64,19 @@ fun SubscriptionsScreen() {
             ) {
                 items(subs, key = { "ch:" + Store.channelKey(it.url) }) { ch ->
                     val key = Store.channelKey(ch.url)
+                    val on = picked == key
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier = Modifier.width(84.dp).clip(RoundedCornerShape(12.dp)).clickable { openChannel(ch) }.padding(vertical = 2.dp)
+                        modifier = Modifier.width(84.dp).clip(RoundedCornerShape(12.dp)).clickable {
+                            showAll = false
+                            if (on) { picked = null; pickedVids = null } else { picked = key; pickedVids = null }
+                        }.padding(vertical = 2.dp)
                     ) {
                         Box {
-                            Avatar(ch.avatar, ch.name, 74.dp)
+                            Box(
+                                Modifier.size(80.dp).then(if (on) Modifier.border(2.5.dp, G.text, CircleShape) else Modifier),
+                                contentAlignment = Alignment.Center
+                            ) { Avatar(ch.avatar, ch.name, if (on) 68.dp else 74.dp) }
                             val dot = if (key in liveKeys) G.red else if (key in newKeys) G.blue else null
                             if (dot != null) {
                                 Box(
@@ -77,18 +86,44 @@ fun SubscriptionsScreen() {
                             }
                         }
                         Spacer(Modifier.height(6.dp))
-                        Text(ch.name, style = G.t(14, color = G.text, line = 1.2f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(ch.name, style = G.t(14, if (on) FontWeight.Medium else FontWeight.Normal, if (on) G.text else G.muted, 1.2f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
                 item(key = "all") {
                     Box(
-                        Modifier.height(74.dp).clip(RoundedCornerShape(12.dp)).clickable { showAll = !showAll }.padding(horizontal = 12.dp),
+                        Modifier.height(80.dp).clip(RoundedCornerShape(12.dp)).clickable { showAll = !showAll; picked = null; pickedVids = null }.padding(horizontal = 12.dp),
                         contentAlignment = Alignment.Center
                     ) { Text(if (showAll) "الفيديوهات" else "الكل", style = G.t(16, FontWeight.Medium, G.blue, 1.2f)) }
                 }
             }
         }
+        val pickedCh = subs.firstOrNull { Store.channelKey(it.url) == picked }
+        if (pickedCh != null) {
+            LaunchedEffect(picked) {
+                val have = f?.filter { Store.channelKey(it.channelUrl) == picked }.orEmpty()
+                pickedVids = have.ifEmpty { null }
+                val more = try { Repo.channelVideos(pickedCh).filter { !it.isShort } } catch (_: Exception) { emptyList() }
+                pickedVids = (have + more).map { it.copy(avatar = it.avatar.ifBlank { pickedCh.avatar }) }.distinctBy { it.url }.sortedByDescending { it.published }
+            }
+        }
         when {
+            pickedCh != null -> LazyColumn(contentPadding = PaddingValues(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
+                item(key = "go") {
+                    Row(
+                        Modifier.padding(start = 16.dp, top = 10.dp).clip(RoundedCornerShape(24.dp)).background(G.surface2)
+                            .clickable { openChannel(pickedCh) }.padding(horizontal = 18.dp, vertical = 11.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(Ic.of(Ic.YOU), null, tint = G.text, modifier = Modifier.size(24.dp))
+                        Spacer(Modifier.width(10.dp))
+                        Text("الانتقال إلى القناة", style = G.t(16, FontWeight.Medium, line = 1.2f))
+                    }
+                }
+                val pv = pickedVids
+                if (pv == null) item(key = "wait") {
+                    Box(Modifier.fillMaxWidth().padding(40.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = G.text) }
+                } else items(pv, key = { "p:" + it.url }) { v -> VideoCard(v) }
+            }
             subs.isEmpty() -> Text(
                 "لسه مش مشترك في قنوات. اشترك من صفحة أي قناة، أو استورد اشتراكاتك من صفحة «أنت».",
                 style = G.t(14, color = G.muted), modifier = Modifier.padding(20.dp)
