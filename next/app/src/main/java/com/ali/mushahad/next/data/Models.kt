@@ -31,7 +31,7 @@ data class Vid(
 
     companion object {
         fun fromJson(o: JSONObject) = Vid(
-            o.optString("url"), o.optString("title"), o.optString("channel"),
+            o.optString("url"), TitleFix.known(o.optString("url")) ?: o.optString("title"), o.optString("channel"),
             o.optString("channelUrl"), o.optString("thumb"), o.optString("avatar"),
             o.optLong("duration"), o.optLong("views", -1), o.optString("when"),
             o.optBoolean("short") || looksShort(o.optString("url"), o.optString("title"), "", o.optLong("duration")),
@@ -40,7 +40,7 @@ data class Vid(
 
         fun from(item: StreamInfoItem, fallbackChannel: String = "", fallbackChannelUrl: String = "") = Vid(
             url = item.url,
-            title = item.name ?: "",
+            title = TitleFix.known(item.url) ?: item.name ?: "",
             channel = item.uploaderName?.takeIf { it.isNotBlank() } ?: fallbackChannel,
             channelUrl = item.uploaderUrl?.takeIf { it.isNotBlank() } ?: fallbackChannelUrl,
             thumb = best(item.thumbnails),

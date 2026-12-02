@@ -252,7 +252,8 @@ object Repo {
                 if (partial.entries.size >= 4) onPartial(partial)
             }
 
-            val subsAll = subsVideos.awaitAll().flatten()
+            // Arabic titles for videos that came in English (at most a few seconds, else next time)
+            val subsAll = subsVideos.awaitAll().flatten().let { l -> withTimeoutOrNull(5_000) { TitleFix.fix(l) } ?: TitleFix.apply(l) }
             val subsList = subsAll.filter { !it.isShort }
             val subsShorts = subsAll.filter { it.isShort }
             val relatedList = related.awaitAll().flatten()
@@ -361,7 +362,7 @@ object Repo {
             // channels you watch most first, so their new videos are always in
             Store.subscriptions.toList().sortedByDescending { Taste.channelScore(it.url) }.take(80).map { ch ->
                 async { gate.withPermit { safe(emptyList()) { latestFromChannel(ch) } } }
-            }.awaitAll().flatten().filter { !it.isShort }
+            }.awaitAll().flatten().filter { !it.isShort }.let { l -> withTimeoutOrNull(6_000) { TitleFix.fix(l) } ?: TitleFix.apply(l) }
         }
     }
 
