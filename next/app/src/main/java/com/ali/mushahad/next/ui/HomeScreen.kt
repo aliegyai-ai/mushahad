@@ -353,10 +353,12 @@ fun VideoCard(
                     Text(vid.channel, style = G.t(14, color = G.muted), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(cardMeta(vid), style = G.t(14, color = G.muted), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
+                IconBtn(Ic.MORE_H, "خيارات أخرى", G.text, 44.dp, 24.dp) { AppState.sheetFor.value = vid }
+            }
+            Row(Modifier.fillMaxWidth().padding(start = 46.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconBtn(Ic.LIKE, "أعجبني", G.text, 44.dp, 24.dp, filled = liked) { Store.toggleLike(vid.url) }
                 IconBtn(Ic.COMMENT, "التعليقات", G.text, 44.dp, 24.dp) { openVideo(vid) }
                 IconBtn(Ic.SAVE, "حفظ", G.text, 44.dp, 24.dp, filled = saved) { Store.toggleSaved(vid) }
-                IconBtn(Ic.MORE_H, "خيارات أخرى", G.text, 44.dp, 24.dp) { AppState.sheetFor.value = vid }
             }
         }
     }
@@ -364,7 +366,7 @@ fun VideoCard(
 
 /** «▷ 31 ألف  قبل 6 ساعات» — the short line under the channel name. */
 fun cardMeta(v: Vid): String =
-    listOf(if (v.views >= 0) "▷ " + fmtCount(v.views) else "", fmtWhen(v.published, v.whenText)).filter { it.isNotBlank() }.joinToString("   ")
+    listOf(if (v.views >= 0) fmtViews(v.views) else "", fmtWhen(v.published, v.whenText)).filter { it.isNotBlank() }.joinToString(" · ")
 
 @Composable
 fun ShortsGrid(shorts: List<Vid>) {
