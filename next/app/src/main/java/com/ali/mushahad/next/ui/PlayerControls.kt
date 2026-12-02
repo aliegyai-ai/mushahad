@@ -326,8 +326,8 @@ private fun SeekLine(
                     }
                     drawRect(color, androidx.compose.ui.geometry.Offset(start, y), androidx.compose.ui.geometry.Size((to - start).coerceAtLeast(0f), h))
                 }
-                bar(0f, w, Color(0x40FFFFFF))
-                bar(0f, buffered * w, Color(0x66FFFFFF))
+                bar(0f, w, Color(0x66FFFFFF))
+                bar(0f, buffered * w, Color(0x99FFFFFF))
                 bar(0f, frac * w, G.red)
                 if (showThumb || active) {
                     drawCircle(G.red, radius = (if (active) 9.dp else 7.dp).toPx(), center = androidx.compose.ui.geometry.Offset(frac * w, y + h / 2))
