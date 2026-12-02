@@ -1,5 +1,6 @@
 package com.ali.mushahad.next.ui
 
+import com.ali.mushahad.next.data.Store
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.ui.text.style.TextOverflow
@@ -368,10 +369,13 @@ fun PlayerSettingsPanel() {
                     SheetRow(Ic.SETTINGS, "الجودة", if (q == null) "تلقائي" else "${q}p") { page = "quality" }
                     SheetRow(Ic.PLAY, "السرعة", if (Players.speed.value == 1f) "عادي" else speedLabel(Players.speed.value)) { page = "speed" }
                     if (Players.audioTracks().size > 1) {
-                        SheetRow(Ic.SOUND, "الصوت", Players.audioLabel()?.let { if (it == "عربي") "عربي مدبلج" else it } ?: "الأصلي") { page = "audio" }
+                        val orig = Players.audioTracks().firstOrNull { it.original }?.label ?: "الأصلي"
+                        SheetRow(Ic.SOUND, "المقطع الصوتي", Players.audioLabel()?.let { "$it: مدبلج" } ?: "$orig: أصلي") { page = "audio" }
                     }
                     val c = Players.chosenCaption.value
                     SheetRow(Ic.CC, "الترجمة", c?.let { capLabel(it) } ?: "مقفولة") { page = "cc" }
+                    val ctx = LocalContext.current
+                    SheetRow(Ic.NEXT, "التشغيل التلقائي", if (Store.autoplay.value) "مفعّل" else "متوقف") { Store.setAutoplay(ctx, !Store.autoplay.value) }
                 }
                 "quality" -> {
                     SheetTitle("الجودة")
@@ -387,7 +391,7 @@ fun PlayerSettingsPanel() {
                     }
                 }
                 "audio" -> {
-                    SheetTitle("الصوت")
+                    SheetTitle("المقطع الصوتي")
                     Players.audioTracks().forEach { t ->
                         val label = when {
                             t.original -> "الأصلي (${t.label})"

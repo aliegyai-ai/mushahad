@@ -42,17 +42,28 @@ object Repo {
         info
     }
 
-    data class Comment(val author: String, val text: String, val likes: Int, val avatar: String)
-    data class Comments(val count: Int, val items: List<Comment>)
+    data class Comment(
+        val author: String, val text: String, val likes: Int, val avatar: String,
+        val whenText: String = "", val replyCount: Int = 0,
+        val repliesPage: org.schabi.newpipe.extractor.Page? = null, val pinned: Boolean = false, val hearted: Boolean = false
+    )
+    data class Comments(val count: Int, val items: List<Comment>, val next: org.schabi.newpipe.extractor.Page? = null)
+
+    private fun toComment(it: CommentsInfoItem) = Comment(
+        it.uploaderName ?: "", it.commentText?.content?.let(::stripHtml) ?: "", it.likeCount, Vid.smallest(it.uploaderAvatars),
+        whenText = it.textualUploadDate ?: "", replyCount = it.replyCount.coerceAtLeast(0),
+        repliesPage = it.replies, pinned = it.isPinned, hearted = it.isHeartedByUploader
+    )
 
     suspend fun comments(url: String): Comments = withContext(Dispatchers.IO) {
         val info = CommentsInfo.getInfo(yt, url)
-        Comments(
-            info.commentsCount,
-            info.relatedItems.filterIsInstance<CommentsInfoItem>().take(20).map {
-                Comment(it.uploaderName ?: "", it.commentText?.content?.let(::stripHtml) ?: "", it.likeCount, Vid.smallest(it.uploaderAvatars))
-            }
-        )
+        Comments(info.commentsCount, info.relatedItems.filterIsInstance<CommentsInfoItem>().map(::toComment), info.nextPage)
+    }
+
+    /** The next page of comments, or the replies under one comment (pass its repliesPage). */
+    suspend fun moreComments(url: String, page: org.schabi.newpipe.extractor.Page): Comments = withContext(Dispatchers.IO) {
+        val p = CommentsInfo.getMoreItems(yt, url, page)
+        Comments(-1, p.items.filterIsInstance<CommentsInfoItem>().map(::toComment), p.nextPage)
     }
 
     data class SearchResult(val videos: List<Vid>, val channels: List<Channel>)
