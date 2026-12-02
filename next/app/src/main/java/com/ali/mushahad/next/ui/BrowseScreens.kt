@@ -50,8 +50,21 @@ fun SubscriptionsScreen() {
     LaunchedEffect(Store.subscriptions.size) {
         feed = try { Repo.subscriptionsFeed() } catch (_: Exception) { emptyList() }
     }
-    val subs = Store.subscriptions.toList().uniq()
     val f = feed
+    // channels ordered by their newest video (live ones first); channels with nothing new go last
+    val subs = remember(f, Store.subscriptions.size) {
+        val latest = HashMap<String, Long>()
+        val live = HashSet<String>()
+        f?.forEach { v ->
+            val k = Store.channelKey(v.channelUrl)
+            if (v.isLive) live += k
+            if (v.published > (latest[k] ?: 0L)) latest[k] = v.published
+        }
+        Store.subscriptions.toList().uniq().sortedWith(
+            compareByDescending<com.ali.mushahad.next.data.Channel> { Store.channelKey(it.url) in live }
+                .thenByDescending { latest[Store.channelKey(it.url)] ?: 0L }
+        )
+    }
     val now = System.currentTimeMillis()
     val newKeys = remember(f) { f?.filter { it.published > 0 && now - it.published < 24 * 3600_000L }?.map { Store.channelKey(it.channelUrl) }?.toSet() ?: emptySet() }
     val liveKeys = remember(f) { f?.filter { it.isLive }?.map { Store.channelKey(it.channelUrl) }?.toSet() ?: emptySet() }
