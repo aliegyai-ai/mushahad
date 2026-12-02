@@ -27,6 +27,7 @@ object G {
     val accent = Color(0xFFF1F1F1)       // YouTube's "on" state is white
     val accentInk = Color(0xFF0F0F0F)
     val accentSoft = Color(0x26FFFFFF)
+    val blue = Color(0xFF3EA6FF)
     val red = Color(0xFFFF0033)          // seek bar, logo, badges
     val bar = Color(0xFF0F0F0F)
     val tabOn = Color(0xFF33201F)        // selected top tab (dark red tint)

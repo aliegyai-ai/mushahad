@@ -4,7 +4,7 @@ import androidx.compose.runtime.mutableStateOf
 import com.ali.mushahad.next.data.FeedEntry
 import com.ali.mushahad.next.data.Vid
 
-enum class Tab { HOME, SHORTS, SUBS, YOU }
+enum class Tab { HOME, SHORTS, SUBS, LIVE, MORE, YOU }
 
 /** Either one of your playlists (id) or a YouTube playlist (url). */
 data class PlaylistRef(val localId: String? = null, val remote: com.ali.mushahad.next.data.RemotePlaylist? = null)
@@ -57,6 +57,7 @@ object AppState {
     /** Home page cache. */
     val homeEntries = mutableStateOf<List<FeedEntry>>(emptyList())
     val homeShorts = mutableStateOf<List<Vid>>(emptyList())
+    val liveList = mutableStateOf<List<Vid>?>(null)
     val homeLoading = mutableStateOf(false)
     val homeLoaded = mutableStateOf(false)
 

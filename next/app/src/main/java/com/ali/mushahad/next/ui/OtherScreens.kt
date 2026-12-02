@@ -132,39 +132,6 @@ private fun ChannelResult(ch: Channel) {
     }
 }
 
-// ------------------------------------------------------------------ Subscriptions
-
-@Composable
-fun SubscriptionsScreen() {
-    var feed by remember { mutableStateOf<List<Vid>?>(null) }
-    LaunchedEffect(Store.subscriptions.size) {
-        feed = try { Repo.subscriptionsFeed() } catch (_: Exception) { emptyList() }
-    }
-    Column(Modifier.fillMaxSize().padding(top = 8.dp)) {
-        LazyRow(contentPadding = PaddingValues(horizontal = 14.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            items(Store.subscriptions.toList().uniq(), key = { "ch:" + Store.channelKey(it.url) }) { ch ->
-                Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(60.dp).clip(RoundedCornerShape(10.dp)).clickable { openChannel(ch) }) {
-                    Avatar(ch.avatar, ch.name, 52.dp)
-                    Spacer(Modifier.height(4.dp))
-                    Text(ch.name, style = G.t(11, color = G.muted), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-            }
-        }
-        Spacer(Modifier.height(8.dp))
-        val f = feed
-        when {
-            Store.subscriptions.isEmpty() -> Text(
-                "لسه مش مشترك في قنوات. اشترك من صفحة أي فيديو، أو استورد اشتراكاتك من صفحة «أنت».",
-                style = G.t(14, color = G.muted), modifier = Modifier.padding(20.dp)
-            )
-            f == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = G.accent) }
-            else -> LazyColumn(contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                items(f.uniq().sortedByDescending { it.published }, key = { "f:" + it.url }) { v -> RelatedRow(v) }
-            }
-        }
-    }
-}
-
 // ------------------------------------------------------------------ You
 
 @Composable

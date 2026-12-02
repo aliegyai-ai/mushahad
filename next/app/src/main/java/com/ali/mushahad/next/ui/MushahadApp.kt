@@ -94,7 +94,7 @@ fun MushahadApp(landscape: MutableState<Boolean>) {
 
     Box(Modifier.fillMaxSize().background(G.bg)) {
         Column(Modifier.fillMaxSize()) {
-            if (tab == Tab.HOME || tab == Tab.SUBS) TopHeader(tab)
+            if (tab == Tab.HOME || tab == Tab.SUBS || tab == Tab.LIVE || tab == Tab.MORE) TopHeader(tab)
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 // tabs cross-fade instead of jumping
                 AnimatedContent(
@@ -106,6 +106,8 @@ fun MushahadApp(landscape: MutableState<Boolean>) {
                         Tab.HOME -> HomeScreen()
                         Tab.SHORTS -> ShortsScreen()
                         Tab.SUBS -> SubscriptionsScreen()
+                        Tab.LIVE -> LiveScreen()
+                        Tab.MORE -> MoreScreen()
                         Tab.YOU -> YouScreen()
                     }
                 }
@@ -181,7 +183,7 @@ private fun TopHeader(current: Tab) {
             IconBtn(Ic.BELL, "الإشعارات", G.text, 48.dp, 25.dp) { goTab(Tab.SUBS) }
             IconBtn(Ic.SEARCH, "بحث", G.text, 48.dp, 25.dp) { AppState.searchOpen.value = true }
         }
-        val tabs = listOf(Tab.HOME to "الصفحة الرئيسية", Tab.SUBS to "الاشتراكات")
+        val tabs = listOf(Tab.HOME to "الصفحة الرئيسية", Tab.SUBS to "الاشتراكات", Tab.LIVE to "مباشر", Tab.MORE to "المزيد")
         Row(
             Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 10.dp).padding(top = 2.dp, bottom = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically
@@ -240,7 +242,7 @@ private fun BottomBar(current: Tab) {
             verticalAlignment = Alignment.CenterVertically
         ) {
             items.forEach { (t, label, path) ->
-                val active = t == current || (t == Tab.HOME && current == Tab.SUBS)
+                val active = t == current || (t == Tab.HOME && (current == Tab.SUBS || current == Tab.LIVE || current == Tab.MORE))
                 Box(
                     Modifier.weight(1f).height(52.dp).clickable(onClickLabel = label) { goTab(t) },
                     contentAlignment = Alignment.Center

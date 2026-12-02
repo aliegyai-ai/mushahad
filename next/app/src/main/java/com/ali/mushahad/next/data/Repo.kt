@@ -66,6 +66,15 @@ object Repo {
         )
     }
 
+    /** Live streams right now (searches a few live-related words and keeps the live ones). */
+    suspend fun live(): List<Vid> {
+        val out = ArrayList<Vid>()
+        for (q in listOf("بث مباشر", "مباشر الآن", "live now", "live stream")) {
+            try { out += search(q).videos.filter { it.isLive } } catch (_: Exception) { }
+        }
+        return out.distinctBy { it.url }
+    }
+
     suspend fun channelVideos(channel: Channel): List<Vid> = withContext(Dispatchers.IO) {
         val id = yt.channelLHFactory.getId(channel.url)
         val handler = yt.channelTabLHFactory.fromQuery(id, listOf(ChannelTabs.VIDEOS), "")

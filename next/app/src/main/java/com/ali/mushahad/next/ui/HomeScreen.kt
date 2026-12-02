@@ -351,7 +351,7 @@ fun VideoCard(
                 Avatar(vid.avatar, vid.channel, 38.dp, Modifier.clip(CircleShape).clickable { openChannel(com.ali.mushahad.next.data.Channel(vid.channelUrl, vid.channel, vid.avatar)) })
                 Column(Modifier.weight(1f).padding(horizontal = 8.dp).clickable { openChannel(com.ali.mushahad.next.data.Channel(vid.channelUrl, vid.channel, vid.avatar)) }) {
                     Text(vid.channel, style = G.t(14, color = G.muted), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(metaLine(vid), style = G.t(14, color = G.muted), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(cardMeta(vid), style = G.t(14, color = G.muted), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 IconBtn(Ic.LIKE, "أعجبني", G.text, 44.dp, 24.dp, filled = liked) { Store.toggleLike(vid.url) }
                 IconBtn(Ic.COMMENT, "التعليقات", G.text, 44.dp, 24.dp) { openVideo(vid) }
@@ -362,23 +362,18 @@ fun VideoCard(
     }
 }
 
+/** «▷ 31 ألف  قبل 6 ساعات» — the short line under the channel name. */
+fun cardMeta(v: Vid): String =
+    listOf(if (v.views >= 0) "▷ " + fmtCount(v.views) else "", fmtWhen(v.published, v.whenText)).filter { it.isNotBlank() }.joinToString("   ")
+
 @Composable
 fun ShortsGrid(shorts: List<Vid>) {
     val all = AppState.homeShorts.value
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Color(0x09FFFFFF)).padding(vertical = 12.dp)) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Ic.of(Ic.SHORTS), null, tint = G.accent, modifier = Modifier.size(22.dp))
-            Spacer(Modifier.width(8.dp))
-            Text("Shorts", style = G.t(18, FontWeight.Bold, line = 1.2f))
-            Spacer(Modifier.weight(1f))
-            Text(
-                "عرض الكل", style = G.t(12, FontWeight.SemiBold, line = 1.2f),
-                modifier = Modifier.clip(RoundedCornerShape(16.dp)).background(G.surface2)
-                    .clickable { AppState.openShorts(all.ifEmpty { shorts }, all.indexOf(shorts.first()).coerceAtLeast(0)) }
-                    .padding(horizontal = 12.dp, vertical = 7.dp)
-            )
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(G.surface).padding(bottom = 6.dp)) {
+        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("Shorts", style = G.t(22, FontWeight.Bold, line = 1.2f), modifier = Modifier.weight(1f).padding(vertical = 10.dp))
+            IconBtn(Ic.MORE_H, "خيارات", G.text, 44.dp, 24.dp) { }
         }
-        Spacer(Modifier.height(10.dp))
         shorts.chunked(2).forEach { row ->
             Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 row.forEach { s ->
@@ -395,17 +390,25 @@ fun ShortsGrid(shorts: List<Vid>) {
 
 @Composable
 private fun ShortTile(s: Vid, modifier: Modifier, onClick: () -> Unit) {
-    Box(modifier.aspectRatio(0.57f).clip(RoundedCornerShape(16.dp)).clickable(onClickLabel = s.title, onClick = onClick)) {
+    val fresh = s.published > 0 && System.currentTimeMillis() - s.published < 3 * 24 * 3600_000L
+    Box(modifier.aspectRatio(0.67f).clip(RoundedCornerShape(16.dp)).clickable(onClickLabel = s.title, onClick = onClick)) {
         Img(s.thumb, Modifier.fillMaxSize())
         Box(
             Modifier.align(Alignment.BottomCenter).fillMaxWidth()
                 .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xB8000000))))
-                .padding(start = 10.dp, end = 10.dp, top = 40.dp, bottom = 10.dp)
+                .padding(start = 12.dp, end = 12.dp, top = 48.dp, bottom = 12.dp)
         ) {
-            Column {
-                Text(s.title, style = G.t(13, FontWeight.SemiBold, Color.White, 1.35f), maxLines = 2, overflow = TextOverflow.Ellipsis)
-                if (s.views >= 0) Text(fmtViews(s.views), style = G.t(11, color = Color(0xFFCFD8D3)))
-            }
+            Text(s.title, style = G.t(15, FontWeight.Medium, Color.White, 1.3f), maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
+        if (fresh) {
+            Text(
+                "جديد", style = G.t(14, FontWeight.Medium, Color.Black, 1.2f),
+                modifier = Modifier.align(androidx.compose.ui.AbsoluteAlignment.TopRight).padding(10.dp)
+                    .clip(RoundedCornerShape(14.dp)).background(Color.White).padding(horizontal = 12.dp, vertical = 5.dp)
+            )
+        }
+        Box(Modifier.align(androidx.compose.ui.AbsoluteAlignment.TopLeft)) {
+            IconBtn(Ic.MORE_H, "خيارات أخرى", Color.White, 40.dp, 22.dp) { AppState.sheetFor.value = s }
         }
     }
 }
