@@ -222,6 +222,17 @@ private fun LiquidTabs(tabs: List<Pair<Tab, String>>, current: Tab) {
             launch { right.animateTo(r.right, if (goingRight) fast else slow) }
         }
     }
+    /** Bubble width at a given center: blends the widths of the two tabs it is between. */
+    fun widthAt(cx: Float): Float {
+        val rs = bounds.values.sortedBy { it.center.x }
+        if (rs.isEmpty()) return right.value - left.value
+        if (cx <= rs.first().center.x) return rs.first().width
+        if (cx >= rs.last().center.x) return rs.last().width
+        val i = rs.indexOfLast { it.center.x <= cx }
+        val a = rs[i]; val b = rs[i + 1]
+        val t = (cx - a.center.x) / (b.center.x - a.center.x)
+        return a.width + (b.width - a.width) * t
+    }
     fun nearest(x: Float): Tab? = bounds.minByOrNull { (_, r) -> kotlin.math.abs(r.center.x - x) }?.key
 
     LaunchedEffect(target) {
@@ -242,8 +253,8 @@ private fun LiquidTabs(tabs: List<Pair<Tab, String>>, current: Tab) {
                     val cur = bounds[AppState.tab.value] ?: return@awaitEachGesture
                     // only a touch on the bubble itself grabs it
                     if (!placed || x0 < left.value - 8f || x0 > right.value + 8f || y0 < cur.top - 8f || y0 > cur.bottom + 8f) return@awaitEachGesture
-                    val grab = x0 - left.value
-                    val width = right.value - left.value
+                    val width0 = right.value - left.value
+                    val grab = (x0 - left.value) / width0.coerceAtLeast(1f)   // where on the bubble the finger is (0..1)
                     val tracker = androidx.compose.ui.input.pointer.util.VelocityTracker()
                     var moved = false
                     horizontalDrag(down.id) { ch ->
@@ -254,8 +265,10 @@ private fun LiquidTabs(tabs: List<Pair<Tab, String>>, current: Tab) {
                         val fx = ch.position.x + rowOrigin.x
                         val first = bounds.values.minOf { it.left }
                         val last = bounds.values.maxOf { it.right }
-                        val l = (fx - grab).coerceIn(first - 30f, last - width + 30f)
-                        val r = l + width
+                        val c0 = (fx - grab * width0 + width0 / 2f).coerceIn(first - 20f, last + 20f)
+                        val width = widthAt(c0)
+                        val l = c0 - width / 2f
+                        val r = c0 + width / 2f
                         val goingRight = l > left.value
                         scope.launch { if (goingRight) right.snapTo(r) else left.snapTo(l) }
                         scope.launch { if (goingRight) left.animateTo(l, follow) else right.animateTo(r, follow) }
