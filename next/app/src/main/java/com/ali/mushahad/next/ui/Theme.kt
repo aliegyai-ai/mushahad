@@ -92,6 +92,8 @@ object Ic {
     const val CHEV_DOWN = "M6 9l6 6 6-6"
     const val CLOSE = "M6 6l12 12M18 6L6 18"
     const val BACK = "M9 6l6 6-6 6"
+    const val HEART = "M12 20.5s-7.5-4.6-7.5-10.4A4.2 4.2 0 0 1 12 7.6a4.2 4.2 0 0 1 7.5 2.5c0 5.8-7.5 10.4-7.5 10.4z"
+    const val MENU = "M4 6h16M4 12h16M4 18h10"
     const val MUTED = "M11 5L6 9H2v6h4l5 4zM23 9l-6 6M17 9l6 6"
     const val SOUND = "M11 5L6 9H2v6h4l5 4zM15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"
     const val IMPORT = "M12 3v12M7 10l5 5 5-5M4 21h16"

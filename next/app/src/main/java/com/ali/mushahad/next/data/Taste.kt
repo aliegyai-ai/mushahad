@@ -109,6 +109,9 @@ object Taste {
         save()
     }
 
+    /** «عدم اقتراح هذه القناة». */
+    fun blockChannel(url: String) { addChannel(url, -20.0); save() }
+
     @Synchronized fun isHidden(url: String) = url in hidden
     /** Channels you clearly don't want: hidden from suggestions (not from your subscriptions). */
     fun disliked(url: String) = channelScore(url) <= -6.0

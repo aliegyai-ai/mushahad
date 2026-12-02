@@ -373,6 +373,16 @@ object Repo {
             .take(4).map { Vid.from(it, ch.name, ch.url).copy(avatar = ch.avatar) }
     }
 
+    /** Shorts from your subscriptions, newest channels you like first. */
+    suspend fun subsShorts(): List<Vid> = withContext(Dispatchers.IO) {
+        coroutineScope {
+            val gate = Semaphore(6)
+            val chans = Store.subscriptions.toList().sortedByDescending { Taste.channelScore(it.url) }.take(24)
+            interleave(chans.map { ch -> async { gate.withPermit { safe(emptyList()) { shortsFromChannel(ch) } } } }.awaitAll())
+                .filter { isClean(it) && !Taste.isHidden(it.url) }.distinctBy { it.url }
+        }
+    }
+
     private fun shortsFromChannel(ch: Channel): List<Vid> {
         val id = yt.channelLHFactory.getId(ch.url)
         val handler = yt.channelTabLHFactory.fromQuery(id, listOf(ChannelTabs.SHORTS), "")

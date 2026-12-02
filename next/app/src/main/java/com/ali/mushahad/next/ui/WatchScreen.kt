@@ -232,7 +232,7 @@ private fun PanelHeader(title: String, onClose: () -> Unit) {
 
 /** All comments, with «N رد» to open the replies under each one and more on scroll. */
 @Composable
-private fun CommentsPanel(url: String, first: Repo.Comments?, onClose: () -> Unit) {
+internal fun CommentsPanel(url: String, first: Repo.Comments?, onClose: () -> Unit) {
     androidx.activity.compose.BackHandler(onBack = onClose)
     var list by remember(url) { mutableStateOf(first?.items ?: emptyList()) }
     var next by remember(url) { mutableStateOf(first?.next) }
