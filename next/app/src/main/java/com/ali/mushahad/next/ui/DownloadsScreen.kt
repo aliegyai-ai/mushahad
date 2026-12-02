@@ -192,7 +192,7 @@ fun DownloadsScreen() {
                         if (d.state == "running" || d.state == "paused" || d.state == "queued") {
                             Spacer(Modifier.height(6.dp))
                             LinearProgressIndicator(
-                                progress = { d.progress }, color = G.accent, trackColor = G.surface2,
+                                progress = { d.progress }, color = G.red, trackColor = G.surface2,
                                 modifier = Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp))
                             )
                         }

@@ -216,7 +216,6 @@ fun HomeScreen() {
     LaunchedEffect(watchOpen) { if (watchOpen) { previewPlayer.stop(); previewReady = false } }
 
     Column(Modifier.fillMaxSize()) {
-        HomeHeader()
         var pulled by remember { mutableStateOf(false) }
         LaunchedEffect(loading) { if (!loading) pulled = false }
         PullToRefreshBox(isRefreshing = pulled && loading, onRefresh = { pulled = true; load(userAsked = true) }, modifier = Modifier.fillMaxSize()) {
@@ -234,8 +233,7 @@ fun HomeScreen() {
                 }
             } else {
                 Box(Modifier.fillMaxSize()) {
-                LazyColumn(state = listState, contentPadding = PaddingValues(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    item(key = "chips") { Chips() }
+                LazyColumn(state = listState, contentPadding = PaddingValues(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
                     if (Store.subscriptions.isEmpty() && Store.history.isEmpty()) {
                         item(key = "import") { ImportHint() }
                     }
@@ -307,46 +305,6 @@ fun HomeSkeleton() {
 }
 
 @Composable
-private fun HomeHeader() {
-    Column(Modifier.fillMaxWidth().background(G.bar).statusBarsPadding()) {
-        Row(Modifier.fillMaxWidth().height(50.dp).padding(start = 12.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.width(28.dp).height(20.dp).clip(RoundedCornerShape(6.dp)).background(G.accent), contentAlignment = Alignment.Center) {
-                Icon(Ic.of(Ic.PLAY, filled = true), null, tint = G.accentInk, modifier = Modifier.size(11.dp))
-            }
-            Spacer(Modifier.width(7.dp))
-            Text("مُشاهَد", style = G.t(19, FontWeight.Bold, line = 1.2f))
-            Spacer(Modifier.weight(1f))
-            IconBtn(Ic.SEARCH, "بحث") { AppState.searchOpen.value = true }
-            IconBtn(Ic.BELL, "الإشعارات") { AppState.tab.value = Tab.SUBS }
-        }
-    }
-}
-
-@Composable
-private fun Chips() {
-    val chips = listOf("الكل", "Shorts", "من اشتراكاتي", "شاهدتها مؤخراً")
-    LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        itemsIndexed(chips) { i, label ->
-            val active = i == 0
-            Text(
-                label,
-                style = G.t(12, FontWeight.SemiBold, if (active) G.accentInk else G.text, 1.2f),
-                modifier = Modifier.clip(RoundedCornerShape(16.dp))
-                    .background(if (active) G.accent else G.surface2)
-                    .clickable {
-                        when (i) {
-                            1 -> AppState.openShorts(AppState.homeShorts.value, 0)
-                            2 -> AppState.tab.value = Tab.SUBS
-                            3 -> AppState.tab.value = Tab.YOU
-                        }
-                    }
-                    .padding(horizontal = 13.dp, vertical = 7.dp)
-            )
-        }
-    }
-}
-
-@Composable
 private fun ImportHint() {
     Column(
         Modifier.padding(horizontal = 12.dp).fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(G.accentSoft)
@@ -369,7 +327,7 @@ fun VideoCard(
     val liked = Store.liked.contains(vid.url)
     val saved = Store.isSaved(vid.url)
     Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(bottomStart = 22.dp, bottomEnd = 22.dp)).background(G.surface)
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(bottomStart = 16.dp, bottomEnd = 16.dp)).background(G.surface)
     ) {
         Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clickable(onClickLabel = vid.title) { openVideo(vid) }) {
             Img(vid.thumb, Modifier.fillMaxSize())
@@ -383,22 +341,22 @@ fun VideoCard(
             }
             DurationBadge(vid.duration, vid.isLive)
         }
-        Column(Modifier.padding(start = 12.dp, end = 4.dp, top = 10.dp, bottom = 4.dp)) {
+        Column(Modifier.padding(start = 16.dp, end = 4.dp, top = 12.dp, bottom = 6.dp)) {
             Text(
-                vid.title, style = G.t(15, FontWeight.SemiBold), maxLines = 2, overflow = TextOverflow.Ellipsis,
+                vid.title, style = G.t(16, FontWeight.Medium, line = 1.35f), maxLines = 3, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.fillMaxWidth().padding(end = 8.dp).clickable { openVideo(vid) }
             )
             Spacer(Modifier.height(6.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Avatar(vid.avatar, vid.channel, 34.dp, Modifier.clip(CircleShape).clickable { openChannel(com.ali.mushahad.next.data.Channel(vid.channelUrl, vid.channel, vid.avatar)) })
+                Avatar(vid.avatar, vid.channel, 38.dp, Modifier.clip(CircleShape).clickable { openChannel(com.ali.mushahad.next.data.Channel(vid.channelUrl, vid.channel, vid.avatar)) })
                 Column(Modifier.weight(1f).padding(horizontal = 8.dp).clickable { openChannel(com.ali.mushahad.next.data.Channel(vid.channelUrl, vid.channel, vid.avatar)) }) {
-                    Text(vid.channel, style = G.t(13, FontWeight.Medium, G.text2), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(metaLine(vid), style = G.t(11, color = G.muted), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(vid.channel, style = G.t(14, color = G.muted), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(metaLine(vid), style = G.t(14, color = G.muted), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                IconBtn(Ic.LIKE, "أعجبني", if (liked) G.accent else G.text2, 40.dp, 20.dp) { Store.toggleLike(vid.url) }
-                IconBtn(Ic.COMMENT, "التعليقات", G.text2, 40.dp, 20.dp) { openVideo(vid) }
-                IconBtn(Ic.SAVE, "حفظ", if (saved) G.accent else G.text2, 40.dp, 20.dp) { Store.toggleSaved(vid) }
-                IconBtn(Ic.MORE_H, "خيارات أخرى", G.text2, 40.dp, 20.dp) { AppState.sheetFor.value = vid }
+                IconBtn(Ic.LIKE, "أعجبني", G.text, 44.dp, 24.dp, filled = liked) { Store.toggleLike(vid.url) }
+                IconBtn(Ic.COMMENT, "التعليقات", G.text, 44.dp, 24.dp) { openVideo(vid) }
+                IconBtn(Ic.SAVE, "حفظ", G.text, 44.dp, 24.dp, filled = saved) { Store.toggleSaved(vid) }
+                IconBtn(Ic.MORE_H, "خيارات أخرى", G.text, 44.dp, 24.dp) { AppState.sheetFor.value = vid }
             }
         }
     }

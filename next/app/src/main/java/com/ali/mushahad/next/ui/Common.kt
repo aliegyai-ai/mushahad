@@ -50,9 +50,9 @@ fun BoxScope.DurationBadge(seconds: Long, live: Boolean) {
     val label = if (live) "مباشر" else if (seconds > 0) fmtDuration(seconds) else return
     Text(
         label,
-        style = G.t(12, FontWeight.SemiBold, Color.White, 1.2f),
-        modifier = Modifier.align(Alignment.BottomStart).padding(10.dp)
-            .background(if (live) Color(0xE6B3123A) else Color(0xB8000000), RoundedCornerShape(7.dp))
+        style = G.t(13, FontWeight.Medium, Color.White, 1.2f),
+        modifier = Modifier.align(androidx.compose.ui.AbsoluteAlignment.BottomLeft).padding(8.dp)
+            .background(if (live) G.red else Color(0x99000000), RoundedCornerShape(12.dp))
             .padding(horizontal = 7.dp, vertical = 2.dp)
     )
 }

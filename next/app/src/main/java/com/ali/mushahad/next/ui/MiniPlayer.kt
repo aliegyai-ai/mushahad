@@ -176,7 +176,7 @@ fun FloatingMiniPlayer() {
             }
             // progress line
             Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(3.dp).background(Color(0x55FFFFFF)))
-            Box(Modifier.align(Alignment.BottomStart).fillMaxWidth(progress).height(3.dp).background(G.accent))
+            Box(Modifier.align(Alignment.BottomStart).fillMaxWidth(progress).height(3.dp).background(G.red))
         } } }
     }
 }

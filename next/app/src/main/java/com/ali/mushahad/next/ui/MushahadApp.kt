@@ -16,6 +16,10 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -90,6 +94,7 @@ fun MushahadApp(landscape: MutableState<Boolean>) {
 
     Box(Modifier.fillMaxSize().background(G.bg)) {
         Column(Modifier.fillMaxSize()) {
+            if (tab == Tab.HOME || tab == Tab.SUBS) TopHeader(tab)
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 // tabs cross-fade instead of jumping
                 AnimatedContent(
@@ -166,47 +171,81 @@ fun MushahadApp(landscape: MutableState<Boolean>) {
     }
 }
 
+/** YouTube's top bar: logo, then bell and search; under it the text tabs. */
+@Composable
+private fun TopHeader(current: Tab) {
+    Column(Modifier.fillMaxWidth().background(G.bg).statusBarsPadding()) {
+        Row(Modifier.fillMaxWidth().height(52.dp).padding(start = 14.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Logo()
+            Spacer(Modifier.weight(1f))
+            IconBtn(Ic.BELL, "الإشعارات", G.text, 48.dp, 25.dp) { goTab(Tab.SUBS) }
+            IconBtn(Ic.SEARCH, "بحث", G.text, 48.dp, 25.dp) { AppState.searchOpen.value = true }
+        }
+        val tabs = listOf(Tab.HOME to "الصفحة الرئيسية", Tab.SUBS to "الاشتراكات")
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 10.dp).padding(top = 2.dp, bottom = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically
+        ) {
+            tabs.forEach { (t, label) ->
+                val on = t == current
+                Text(
+                    label,
+                    style = G.t(16, FontWeight.Medium, if (on) G.text else Color(0xFFE6E6E6), 1.2f),
+                    modifier = Modifier.clip(RoundedCornerShape(19.dp))
+                        .then(if (on) Modifier.background(G.tabOn).border(1.dp, G.tabOnLine, RoundedCornerShape(19.dp)) else Modifier)
+                        .clickable { goTab(t) }
+                        .padding(horizontal = 14.dp, vertical = 8.dp)
+                )
+            }
+        }
+    }
+}
+
+/** Our own mark in the place where YouTube puts its logo. */
+@Composable
+fun Logo() {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.width(30.dp).height(21.dp).clip(RoundedCornerShape(6.dp)).background(G.red), contentAlignment = Alignment.Center) {
+            Icon(Ic.of(Ic.PLAY, filled = true), null, tint = Color.White, modifier = Modifier.size(12.dp))
+        }
+        Spacer(Modifier.width(5.dp))
+        Text("مُشاهَد", style = G.t(20, FontWeight.Bold, G.text, 1.1f))
+    }
+}
+
+private fun goTab(t: Tab) {
+    if (t == Tab.SHORTS) AppState.shortsList.value = emptyList()
+    AppState.tab.value = t
+    AppState.searchOpen.value = false
+    AppState.watchOpen.value = false
+    AppState.channelOpen.value = null
+    AppState.playlistOpen.value = null
+    AppState.downloadsOpen.value = false
+}
+
+/** Icons only, filled when selected — like YouTube. */
 @Composable
 private fun BottomBar(current: Tab) {
     val items = listOf(
         Triple(Tab.HOME, "الرئيسية", Ic.HOME),
         Triple(Tab.SHORTS, "Shorts", Ic.SHORTS),
-        Triple(Tab.SUBS, "الاشتراكات", Ic.SUBS),
         Triple(Tab.YOU, "أنت", Ic.YOU)
     )
     val dark = current == Tab.SHORTS
-    Column(Modifier.fillMaxWidth().background(if (dark) Color.Black else G.bar)) {
-        Box(Modifier.fillMaxWidth().height(1.dp).background(G.line))
+    Column(Modifier.fillMaxWidth().background(if (dark) Color.Black else G.bg)) {
+        Box(Modifier.fillMaxWidth().height(0.5.dp).background(G.line))
         Row(
-            Modifier.fillMaxWidth().navigationBarsPadding().height(62.dp).padding(horizontal = 8.dp),
+            Modifier.fillMaxWidth().navigationBarsPadding().height(52.dp),
             horizontalArrangement = Arrangement.SpaceAround,
             verticalAlignment = Alignment.CenterVertically
         ) {
             items.forEach { (t, label, path) ->
-                val active = t == current
-                Column(
-                    Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).clickable(onClickLabel = label) {
-                        if (t == Tab.SHORTS) AppState.shortsList.value = emptyList()
-                        AppState.tab.value = t
-                        AppState.searchOpen.value = false
-                        AppState.watchOpen.value = false
-                        AppState.channelOpen.value = null
-                        AppState.playlistOpen.value = null
-                        AppState.downloadsOpen.value = false
-                    }.padding(vertical = 4.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
+                val active = t == current || (t == Tab.HOME && current == Tab.SUBS)
+                Box(
+                    Modifier.weight(1f).height(52.dp).clickable(onClickLabel = label) { goTab(t) },
+                    contentAlignment = Alignment.Center
                 ) {
-                    val pillW by animateDpAsState(if (active) 58.dp else 34.dp, spring(dampingRatio = 0.6f, stiffness = Spring.StiffnessMedium), label = "pill")
-                    val pillC by animateColorAsState(if (active) G.accentSoft else Color.Transparent, tween(200), label = "pillC")
-                    val iconC by animateColorAsState(if (active) G.accent else G.muted, tween(200), label = "iconC")
-                    Box(
-                        Modifier.width(pillW).height(30.dp).clip(RoundedCornerShape(15.dp)).background(pillC),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(Ic.of(path), label, tint = iconC, modifier = Modifier.size(22.dp))
-                    }
-                    Spacer(Modifier.height(3.dp))
-                    Text(label, style = G.t(11, if (active) FontWeight.Bold else FontWeight.Normal, if (active) G.accent else G.muted, 1.2f))
+                    Icon(Ic.of(path, filled = active), label, tint = Color.White, modifier = Modifier.size(27.dp))
                 }
             }
         }

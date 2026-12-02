@@ -244,7 +244,7 @@ fun PlayerControls(player: ExoPlayer, landscape: Boolean, onMinimize: () -> Unit
                                 scrubbing?.let { player.seekTo((it * duration).toLong()) }
                                 scrubbing = null
                             },
-                            colors = SliderDefaults.colors(thumbColor = G.accent, activeTrackColor = G.accent, inactiveTrackColor = Color(0x55FFFFFF)),
+                            colors = SliderDefaults.colors(thumbColor = G.red, activeTrackColor = G.red, inactiveTrackColor = Color(0x55FFFFFF)),
                             modifier = Modifier.fillMaxWidth().height(28.dp).padding(end = 8.dp)
                         )
                     }

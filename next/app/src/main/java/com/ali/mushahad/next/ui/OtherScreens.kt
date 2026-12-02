@@ -140,8 +140,7 @@ fun SubscriptionsScreen() {
     LaunchedEffect(Store.subscriptions.size) {
         feed = try { Repo.subscriptionsFeed() } catch (_: Exception) { emptyList() }
     }
-    Column(Modifier.fillMaxSize()) {
-        Text("الاشتراكات", style = G.t(20, FontWeight.Bold), modifier = Modifier.statusBarsPadding().padding(horizontal = 14.dp, vertical = 12.dp))
+    Column(Modifier.fillMaxSize().padding(top = 8.dp)) {
         LazyRow(contentPadding = PaddingValues(horizontal = 14.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             items(Store.subscriptions.toList().uniq(), key = { "ch:" + Store.channelKey(it.url) }) { ch ->
                 Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(60.dp).clip(RoundedCornerShape(10.dp)).clickable { openChannel(ch) }) {

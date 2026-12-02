@@ -10,32 +10,30 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.ali.mushahad.next.R
 
-/** The glass look chosen by Ali. */
+/** Colours and type measured from YouTube's own dark theme (Ali's screenshots). */
 object G {
-    val bg = Color(0xFF0A0F0D)
-    val surface = Color(0x0EFFFFFF)
-    val surface2 = Color(0x17FFFFFF)
-    val line = Color(0x12FFFFFF)
-    val text = Color(0xFFF2F7F4)
-    val text2 = Color(0xFFDDE6E1)
-    val muted = Color(0xFF9CAAA3)
-    val accent = Color(0xFF7CF0B0)
-    val accentInk = Color(0xFF06140C)
-    val accentSoft = Color(0x267CF0B0)
-    val bar = Color(0xD90A0F0D)
+    val bg = Color(0xFF0F0F0F)
+    val surface = Color(0xFF1F1F1F)      // cards
+    val surface2 = Color(0xFF272727)     // chips, buttons, panels
+    val line = Color(0x1AFFFFFF)
+    val text = Color(0xFFF1F1F1)
+    val text2 = Color(0xFFF1F1F1)
+    val muted = Color(0xFFAAAAAA)
+    val accent = Color(0xFFF1F1F1)       // YouTube's "on" state is white
+    val accentInk = Color(0xFF0F0F0F)
+    val accentSoft = Color(0x26FFFFFF)
+    val red = Color(0xFFFF0033)          // seek bar, logo, badges
+    val bar = Color(0xFF0F0F0F)
+    val tabOn = Color(0xFF33201F)        // selected top tab (dark red tint)
+    val tabOnLine = Color(0xFF4A2B2C)
 
-    val font = FontFamily(
-        Font(R.font.readex_regular, FontWeight.Normal),
-        Font(R.font.readex_semibold, FontWeight.SemiBold),
-        Font(R.font.readex_bold, FontWeight.Bold)
-    )
+    /** The phone's own font, like the YouTube app. */
+    val font = FontFamily.Default
 
     fun t(size: Int, weight: FontWeight = FontWeight.Normal, color: Color = text, line: Float = 1.45f) =
         TextStyle(fontFamily = font, fontSize = size.sp, fontWeight = weight, color = color, lineHeight = (size * line).sp)
