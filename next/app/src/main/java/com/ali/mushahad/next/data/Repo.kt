@@ -241,7 +241,9 @@ object Repo {
                 if (partial.entries.size >= 4) onPartial(partial)
             }
 
-            val subsList = subsVideos.awaitAll().flatten().filter { !it.isShort }
+            val subsAll = subsVideos.awaitAll().flatten()
+            val subsList = subsAll.filter { !it.isShort }
+            val subsShorts = subsAll.filter { it.isShort }
             val relatedList = related.awaitAll().flatten()
             val trendingList = trending.await()
             var shortsRaw = interleave(shortsFromChannels.awaitAll())
@@ -253,7 +255,7 @@ object Repo {
                     async { gate.withPermit { safe(emptyList()) { shortsFromChannel(ch) } } }
                 }.awaitAll())
             }
-            val shortsList = shortsRaw.filter(::ok).distinctBy { it.url }.shuffled()
+            val shortsList = (subsShorts.filter(::ok).sortedByDescending { it.published } + shortsRaw.filter(::ok).shuffled()).distinctBy { it.url }
             rank(subsList, relatedList, trendingList, shortsList, since, ::ok)
         }
     }
@@ -277,7 +279,7 @@ object Repo {
 
         val pool = LinkedHashMap<String, S>()
         fun add(v: Vid, source: Double) {
-            if (v.url.isBlank() || !ok(v)) return
+            if (v.url.isBlank() || v.isShort || !ok(v)) return
             val fresh = since > 0 && v.published > since && Store.channelKey(v.channelUrl) in subsKeys
             val sc = score(v, source) + if (fresh) 2.5 else 0.0
             val old = pool[v.url]

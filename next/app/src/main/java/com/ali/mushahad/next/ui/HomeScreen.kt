@@ -61,6 +61,13 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 
 fun openVideo(vid: Vid) {
+    if (vid.isShort && !vid.isLive) {
+        // shorts open in the vertical shorts player, like YouTube
+        val list = (listOf(vid) + AppState.homeShorts.value).distinctBy { it.url }
+        AppState.searchOpen.value = false
+        AppState.openShorts(list, 0)
+        return
+    }
     // a video opened on its own leaves any playlist that was playing
     if (Players.queue.value.none { it.url == vid.url }) Players.clearQueue()
     else Players.queueIndex.value = Players.queue.value.indexOfFirst { it.url == vid.url }

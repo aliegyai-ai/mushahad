@@ -34,7 +34,8 @@ data class Vid(
             o.optString("url"), o.optString("title"), o.optString("channel"),
             o.optString("channelUrl"), o.optString("thumb"), o.optString("avatar"),
             o.optLong("duration"), o.optLong("views", -1), o.optString("when"),
-            o.optBoolean("short"), o.optBoolean("live"), o.optLong("pub")
+            o.optBoolean("short") || looksShort(o.optString("url"), o.optString("title"), "", o.optLong("duration")),
+            o.optBoolean("live"), o.optLong("pub")
         )
 
         fun from(item: StreamInfoItem, fallbackChannel: String = "", fallbackChannelUrl: String = "") = Vid(
@@ -47,7 +48,7 @@ data class Vid(
             duration = item.duration,
             views = item.viewCount,
             whenText = item.textualUploadDate ?: "",
-            isShort = item.isShortFormContent,
+            isShort = item.isShortFormContent || looksShort(item.url, item.name, item.shortDescription, item.duration),
             isLive = item.streamType == StreamType.LIVE_STREAM || item.streamType == StreamType.AUDIO_LIVE_STREAM,
             published = epoch(item.uploadDate)
         )
@@ -62,10 +63,18 @@ data class Vid(
             duration = info.duration,
             views = info.viewCount,
             whenText = info.textualUploadDate ?: "",
-            isShort = false,
+            isShort = looksShort(info.url, info.name, info.description?.content, info.duration),
             isLive = info.streamType == StreamType.LIVE_STREAM,
             published = epoch(info.uploadDate)
         )
+
+        private val shortsTag = Regex("#shorts?\\b", RegexOption.IGNORE_CASE)
+
+        /** YouTube often leaves the «short» flag empty, so also go by the link, a #Shorts tag, or a one‑minute length. */
+        fun looksShort(url: String?, title: String?, desc: String?, duration: Long): Boolean =
+            (url ?: "").contains("/shorts/") ||
+                shortsTag.containsMatchIn(title ?: "") || shortsTag.containsMatchIn(desc ?: "") ||
+                duration in 1..60
 
         private fun epoch(d: DateWrapper?): Long = try {
             d?.offsetDateTime()?.toInstant()?.toEpochMilli() ?: 0L
