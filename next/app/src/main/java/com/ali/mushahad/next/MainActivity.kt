@@ -32,7 +32,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             MushahadTheme {
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                    MushahadApp(landscape)
+                    if (com.ali.mushahad.next.ui.isTv(this@MainActivity)) com.ali.mushahad.next.ui.TvApp() else MushahadApp(landscape)
                 }
             }
         }
