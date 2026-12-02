@@ -251,6 +251,7 @@ fun HomeScreen() {
                             is FeedEntry.Video -> VideoCard(
                                 e.vid,
                                 previewing = previewUrl == e.vid.url && previewReady,
+                                attached = previewUrl == e.vid.url,
                                 previewPlayer = previewPlayer,
                                 muted = muted,
                                 onToggleMute = {
@@ -331,6 +332,7 @@ fun VideoCard(
     vid: Vid,
     previewing: Boolean = false,
     previewPlayer: androidx.media3.exoplayer.ExoPlayer? = null,
+    attached: Boolean = previewing,
     muted: Boolean = true,
     onToggleMute: () -> Unit = {}
 ) {
@@ -340,9 +342,11 @@ fun VideoCard(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(bottomStart = 16.dp, bottomEnd = 16.dp)).background(G.surface)
     ) {
         Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clickable(onClickLabel = vid.title) { openVideo(vid) }) {
-            Img(vid.thumb, Modifier.fillMaxSize())
+            // the video surface must be there before the first frame can be drawn;
+            // the picture stays on top of it until the video really shows
+            if (attached && previewPlayer != null) PlayerSurface(previewPlayer, Modifier.fillMaxSize(), zoom = true, texture = true)
+            if (!previewing) Img(vid.thumb, Modifier.fillMaxSize())
             if (previewing && previewPlayer != null) {
-                PlayerSurface(previewPlayer, Modifier.fillMaxSize(), zoom = true, texture = true)
                 Column(Modifier.align(Alignment.TopStart).padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Box(Modifier.size(38.dp).clip(CircleShape).background(Color(0x80000000))) {
                         IconBtn(if (muted) Ic.MUTED else Ic.SOUND, if (muted) "تشغيل الصوت" else "كتم الصوت", Color.White, 38.dp, 18.dp, onClick = onToggleMute)
