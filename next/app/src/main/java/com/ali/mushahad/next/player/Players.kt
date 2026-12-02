@@ -51,6 +51,8 @@ object Players {
 
     /** Highest quality the main player picks by default. */
     var mainMaxHeight = 720
+    /** The TV shows its own «التالي خلال ٥ ثواني» card, so it turns this off. */
+    var autoNextOnEnd = true
 
     private var lastInfo: StreamInfo? = null
 
@@ -148,7 +150,7 @@ object Players {
 
             override fun onPlaybackStateChanged(state: Int) {
                 if (state == Player.STATE_READY) mainError.value = null
-                if (state == Player.STATE_ENDED) { commitWatch(ended = true); playNext() }
+                if (state == Player.STATE_ENDED) { commitWatch(ended = true); if (autoNextOnEnd) playNext() }
             }
         })
     }

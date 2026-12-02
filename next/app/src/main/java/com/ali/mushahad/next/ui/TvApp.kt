@@ -1,5 +1,6 @@
 package com.ali.mushahad.next.ui
 
+import androidx.compose.foundation.verticalScroll
 import android.view.KeyEvent as AKey
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
@@ -96,9 +97,15 @@ private data class TvRowData(val title: String, val vids: List<Vid>, val tall: B
 @Composable
 fun TvApp() {
     var section by remember { mutableStateOf(TvSection.HOME) }
+    val context = LocalContext.current
     var playing by remember { mutableStateOf<Vid?>(null) }
-    var channel by remember { mutableStateOf<String?>(null) }
+    var channel by TvPrefs.channel
     val open: (Vid) -> Unit = { playing = it }
+    LaunchedEffect(Unit) {
+        TvPrefs.load(context)
+        Players.autoNextOnEnd = false
+        while (true) { delay(30_000); TvPrefs.tickUsage() }
+    }
 
     BackHandler(enabled = playing == null && channel == null && section != TvSection.HOME) { section = TvSection.HOME }
     BackHandler(enabled = playing == null && channel != null) { channel = null }
@@ -121,6 +128,8 @@ fun TvApp() {
         playing?.let { v ->
             TvPlayer(v, onClose = { playing = null }, onOpen = { playing = it }, onChannel = { url -> playing = null; channel = url })
         }
+        TvPrefs.menuFor.value?.let { v -> TvCardMenu(v, onPlay = { TvPrefs.menuFor.value = null; playing = v }) }
+        TvToast(Modifier.align(Alignment.BottomCenter))
     }
 }
 
@@ -173,10 +182,22 @@ private fun TvRail(current: TvSection, onPick: (TvSection) -> Unit) {
 private fun TvCard(v: Vid, width: Dp, tall: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
     var focused by remember { mutableStateOf(false) }
     val scale by animateFloatAsState(if (focused) 1.07f else 1f, label = "card")
+    var longFired by remember { mutableStateOf(false) }
     Column(
         modifier.width(width)
             .graphicsLayer { scaleX = scale; scaleY = scale }
             .onFocusChanged { focused = it.isFocused }
+            // hold OK for the little menu (subscribe / channel / save)
+            .onPreviewKeyEvent { e ->
+                val k = e.key.nativeKeyCode
+                if (k != AKey.KEYCODE_DPAD_CENTER && k != AKey.KEYCODE_ENTER && k != AKey.KEYCODE_NUMPAD_ENTER) return@onPreviewKeyEvent false
+                when {
+                    e.type == KeyEventType.KeyDown && e.nativeKeyEvent.repeatCount == 1 -> { longFired = true; TvPrefs.menuFor.value = v; true }
+                    e.type == KeyEventType.KeyDown && e.nativeKeyEvent.repeatCount > 1 -> true
+                    e.type == KeyEventType.KeyUp && longFired -> { longFired = false; true }
+                    else -> false
+                }
+            }
             .clickable(onClickLabel = v.title, onClick = onClick)
     ) {
         Box(
@@ -184,8 +205,13 @@ private fun TvCard(v: Vid, width: Dp, tall: Boolean, onClick: () -> Unit, modifi
                 .clip(RoundedCornerShape(12.dp))
                 .border(if (focused) 4.dp else 0.dp, if (focused) Color.White else Color.Transparent, RoundedCornerShape(12.dp))
         ) {
-            Img(v.thumb, Modifier.fillMaxSize())
+            Img(TvPrefs.thumb(v.thumb), Modifier.fillMaxSize())
             if (!tall) DurationBadge(v.duration, v.isLive)
+            TvPrefs.resume[v.url]?.let { (pos, dur, _) ->
+                Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(5.dp).background(Color(0x66FFFFFF))) {
+                    Box(Modifier.fillMaxHeight().fillMaxWidth((pos.toFloat() / dur).coerceIn(0f, 1f)).background(G.red))
+                }
+            }
         }
         Spacer(Modifier.height(10.dp))
         Text(v.title, style = G.t(17, FontWeight.Medium, if (focused) Color.White else Color(0xFFDDDDDD), 1.3f), maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -237,6 +263,8 @@ private fun TvHome(open: (Vid) -> Unit) {
     fun build(entries: List<FeedEntry>, shorts: List<Vid>): List<TvRowData> {
         val vids = entries.filterIsInstance<FeedEntry.Video>().map { it.vid }.filter { !it.isShort }
         val out = ArrayList<TvRowData>()
+        val cont = TvPrefs.resume.values.map { it.third }.reversed()
+        if (cont.isNotEmpty()) out += TvRowData("كمّل المشاهدة", cont)
         if (vids.isNotEmpty()) out += TvRowData("مقترحات لك", vids.take(14))
         entries.filterIsInstance<FeedEntry.Shelf>().forEach { out += TvRowData(it.title, it.vids) }
         if (shorts.size >= 3) out += TvRowData("Shorts", shorts.take(16), tall = true)
@@ -300,14 +328,20 @@ private fun TvLibrary(open: (Vid) -> Unit) {
 private fun TvSearch(open: (Vid) -> Unit) {
     var query by remember { mutableStateOf("") }
     var results by remember { mutableStateOf<List<Vid>?>(null) }
+    var channels by remember { mutableStateOf<List<com.ali.mushahad.next.data.Channel>>(emptyList()) }
     var loading by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val field = remember { FocusRequester() }
     fun run() {
         val q = query.trim(); if (q.isEmpty()) return
+        TvPrefs.addSearch(q)
         loading = true
         scope.launch {
-            results = try { Repo.search(q).videos.filter { !it.isShort } } catch (_: Exception) { emptyList() }
+            try {
+                val r = Repo.search(q)
+                results = r.videos.filter { !it.isShort }
+                channels = r.channels.take(10)
+            } catch (_: Exception) { results = emptyList(); channels = emptyList() }
             loading = false
         }
     }
@@ -334,13 +368,26 @@ private fun TvSearch(open: (Vid) -> Unit) {
                 )
             }
         }
+        if (results == null && !loading && TvPrefs.searches.isNotEmpty()) {
+            Text("عمليات بحث سابقة", style = G.t(20, FontWeight.Bold, line = 1.2f), modifier = Modifier.padding(start = 40.dp, top = 28.dp, bottom = 12.dp))
+            LazyRow(contentPadding = PaddingValues(horizontal = 40.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                items(TvPrefs.searches.toList()) { q -> TvPill(q, Ic.HISTORY) { query = q; run() } }
+            }
+        }
         val r = results
         when {
             loading -> TvLoading()
             r == null -> {}
             r.isEmpty() -> TvLoading("مفيش نتايج")
             else -> Box(Modifier.weight(1f)) {
-                TvRows(r.chunked(8).mapIndexed { i, c -> TvRowData(if (i == 0) "النتايج" else "", c) }, open)
+                TvRows(r.chunked(8).mapIndexed { i, c -> TvRowData(if (i == 0) "الفيديوهات" else "", c) }, open, header = if (channels.isEmpty()) null else ({
+                    Column {
+                        Text("القنوات", style = G.t(24, FontWeight.Bold, line = 1.2f), modifier = Modifier.padding(start = 40.dp, bottom = 12.dp))
+                        LazyRow(contentPadding = PaddingValues(horizontal = 40.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(26.dp)) {
+                            items(channels, key = { "ch:" + it.url }) { ch -> TvChannelChip(ch) }
+                        }
+                    }
+                }))
             }
         }
     }
@@ -363,15 +410,45 @@ private fun TvPlayer(vid: Vid, onClose: () -> Unit, onOpen: (Vid) -> Unit, onCha
     val now = Players.nowPlaying.value ?: vid
     var panel by remember { mutableIntStateOf(0) }       // 0 nothing, 1 the action buttons, 2 settings
     val firstAction = remember { FocusRequester() }
+    val nextNow = remember { FocusRequester() }
     LaunchedEffect(panel) {
         delay(60)
-        try { if (panel == 0) focus.requestFocus() else if (panel == 1) firstAction.requestFocus() } catch (_: Exception) { }
+        try { when (panel) { 0 -> focus.requestFocus(); 1 -> firstAction.requestFocus(); 3 -> nextNow.requestFocus() } } catch (_: Exception) { }
     }
 
+    var countdown by remember { mutableIntStateOf(-1) }
     LaunchedEffect(vid.url) {
+        countdown = -1
+        TvPrefs.applyQuality()
         if (Players.nowPlaying.value?.url != vid.url) { Players.clearQueue(); Players.playVid(vid) }
         else if (!player.isPlaying) player.play()
         delay(100); try { focus.requestFocus() } catch (_: Exception) { }
+        // carry on where you stopped last time
+        val saved = TvPrefs.resume[vid.url]
+        if (saved != null) {
+            var waited = 0
+            while ((player.playbackState != Player.STATE_READY || Players.loadedUrl != vid.url) && waited < 150) { delay(100); waited++ }
+            if (Players.loadedUrl == vid.url) { player.seekTo(saved.first); TvPrefs.say("بنكمّل من " + fmtDuration(saved.first / 1000)) }
+        }
+    }
+    // remember where you are every few seconds
+    LaunchedEffect(vid.url) {
+        while (true) {
+            delay(5000)
+            val n = Players.nowPlaying.value
+            if (n != null && player.duration > 0 && Players.loadedUrl == n.url) TvPrefs.saveResume(n, player.currentPosition, player.duration)
+        }
+    }
+    // at the end: «التالي خلال ٥ ثواني»
+    val ended = player.playbackState == Player.STATE_ENDED || (duration > 0 && position >= duration - 300 && !playing && !buffering)
+    LaunchedEffect(ended) {
+        if (ended && Store.autoplay.value && Players.upNext.value != null) {
+            Players.nowPlaying.value?.let { TvPrefs.saveResume(it, duration, duration) }
+            panel = 3
+            countdown = 5
+            while (countdown > 0) { delay(1000); if (panel != 3) { countdown = -1; return@LaunchedEffect }; countdown-- }
+            if (panel == 3) { panel = 0; Players.upNext.value?.let { onOpen(it) } }
+        }
     }
     LaunchedEffect(Unit) {
         while (true) {
@@ -389,10 +466,14 @@ private fun TvPlayer(vid: Vid, onClose: () -> Unit, onOpen: (Vid) -> Unit, onCha
 
     BackHandler {
         when {
-            panel == 2 -> panel = 1
+            panel == 3 -> panel = 0
+            panel == 2 -> panel = 0
             panel == 1 -> panel = 0
             visible && playing -> visible = false
-            else -> { player.pause(); onClose() }
+            else -> {
+                Players.nowPlaying.value?.let { n -> if (player.duration > 0) TvPrefs.saveResume(n, player.currentPosition, player.duration) }
+                player.pause(); onClose()
+            }
         }
     }
 
@@ -426,7 +507,7 @@ private fun TvPlayer(vid: Vid, onClose: () -> Unit, onOpen: (Vid) -> Unit, onCha
                     AKey.KEYCODE_DPAD_LEFT, AKey.KEYCODE_MEDIA_REWIND -> { seek(-10_000); true }
                     AKey.KEYCODE_MEDIA_NEXT -> { Players.upNext.value?.let { onOpen(it) }; true }
                     AKey.KEYCODE_DPAD_DOWN -> { visible = true; poke++; panel = 1; true }
-                    AKey.KEYCODE_DPAD_UP -> { visible = true; poke++; true }
+                    AKey.KEYCODE_DPAD_UP -> { visible = true; poke++; panel = 2; true }
                     else -> false
                 }
             }
@@ -472,10 +553,15 @@ private fun TvPlayer(vid: Vid, onClose: () -> Unit, onOpen: (Vid) -> Unit, onCha
                         }
                         Spacer(Modifier.height(18.dp))
                         if (panel == 0) {
-                            Text("OK: تشغيل / إيقاف    ◀ ▶: ١٠ ثواني    ▼: خيارات    رجوع: خروج", style = G.t(15, color = Color(0xFF9E9E9E)))
+                            Text("OK: تشغيل / إيقاف    ◀ ▶: ١٠ ثواني    ▲: الجودة والصوت    ▼: اشتراك وخيارات    رجوع: خروج", style = G.t(15, color = Color(0xFF9E9E9E)))
                         } else {
                             Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                                TvPill("الإعدادات", Ic.SETTINGS, Modifier.focusRequester(firstAction)) { panel = 2 }
+                                val chUrl = now.channelUrl
+                                if (chUrl.isNotBlank()) {
+                                    val subbed = Store.isSubscribed(chUrl)
+                                    TvPill(if (subbed) "مشترك" else "اشتراك", Ic.BELL, Modifier.focusRequester(firstAction), filled = subbed) { toggleSub(now) }
+                                    TvPill("الإعدادات", Ic.SETTINGS) { panel = 2 }
+                                } else TvPill("الإعدادات", Ic.SETTINGS, Modifier.focusRequester(firstAction)) { panel = 2 }
                                 if (now.channelUrl.isNotBlank()) TvPill("القناة", Ic.YOU) { player.pause(); onChannel(now.channelUrl) }
                                 Players.upNext.value?.let { nx -> TvPill("التالي", Ic.NEXT) { panel = 0; onOpen(nx) } }
                                 val saved = Store.isSaved(now.url)
@@ -487,6 +573,25 @@ private fun TvPlayer(vid: Vid, onClose: () -> Unit, onOpen: (Vid) -> Unit, onCha
             }
         }
         if (panel == 2) TvPlayerSettings(Modifier.align(Alignment.CenterEnd))
+        if (panel == 3) Players.upNext.value?.let { nx ->
+            Row(
+                Modifier.align(Alignment.BottomEnd).padding(40.dp).width(560.dp).clip(RoundedCornerShape(16.dp))
+                    .background(Color(0xF0181818)).padding(16.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(Modifier.width(200.dp).aspectRatio(16f / 9f).clip(RoundedCornerShape(10.dp))) { Img(TvPrefs.thumb(nx.thumb), Modifier.fillMaxSize()) }
+                Spacer(Modifier.width(16.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("التالي خلال $countdown", style = G.t(15, color = G.muted, line = 1.2f))
+                    Text(nx.title, style = G.t(18, FontWeight.Bold, line = 1.3f), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Spacer(Modifier.height(10.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        TvPill("شغّل الآن", Ic.PLAY, Modifier.focusRequester(nextNow), filled = true) { panel = 0; onOpen(nx) }
+                        TvPill("إلغاء", Ic.CLOSE) { panel = 0 }
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -622,7 +727,7 @@ private fun TvSettings() {
     val context = LocalContext.current
     val first = remember { FocusRequester() }
     LaunchedEffect(Unit) { delay(150); try { first.requestFocus() } catch (_: Exception) { } }
-    Column(Modifier.fillMaxSize().padding(horizontal = 40.dp, vertical = 32.dp).width(700.dp)) {
+    Column(Modifier.fillMaxSize().verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(horizontal = 40.dp, vertical = 32.dp)) {
         Text("الإعدادات", style = G.t(30, FontWeight.Bold, line = 1.2f), modifier = Modifier.padding(bottom = 20.dp))
         Column(Modifier.fillMaxWidth(0.6f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             fun onOff(b: Boolean) = if (b) "شغّال" else "مقفول"
@@ -630,6 +735,83 @@ private fun TvSettings() {
             TvOption("ترجمة عربية لو مفيش دبلجة", onOff(Store.autoArSubs.value)) { Store.setAutoArSubs(context, !Store.autoArSubs.value) }
             TvOption("تشغيل الفيديو التالي تلقائياً", onOff(Store.autoplay.value)) { Store.setAutoplay(context, !Store.autoplay.value) }
             TvOption("إخفاء فيديوهات المزيكا", onOff(Store.noMusic.value)) { Store.setNoMusic(context, !Store.noMusic.value) }
+            Spacer(Modifier.height(14.dp))
+            Text("الجودة الافتراضية", style = G.t(20, FontWeight.Bold, line = 1.2f), modifier = Modifier.padding(start = 20.dp, bottom = 4.dp))
+            listOf(360 to "360p  (توفير كبير)", 480 to "480p", 720 to "720p", 1080 to "1080p", 0 to "تلقائي (أعلى جودة)").forEach { (q, label) ->
+                TvOption(label, selected = TvPrefs.quality.value == q) { TvPrefs.setQuality(q); TvPrefs.say("الجودة: " + label.substringBefore(" ")) }
+            }
+            Spacer(Modifier.height(14.dp))
+            TvOption("توفير البيانات", onOff(TvPrefs.dataSaver.value) + if (TvPrefs.dataSaver.value) "  (480p كحد أقصى وصور أصغر)" else "") { TvPrefs.setSaver(!TvPrefs.dataSaver.value) }
+            LaunchedEffect(Unit) { TvPrefs.tickUsage() }
+            TvOption("الاستهلاك الشهر ده", TvPrefs.usageText()) { TvPrefs.tickUsage() }
+        }
+    }
+}
+
+
+private fun toggleSub(v: Vid) {
+    if (v.channelUrl.isBlank()) return
+    val was = Store.isSubscribed(v.channelUrl)
+    Store.toggleSubscription(com.ali.mushahad.next.data.Channel(v.channelUrl, v.channel, v.avatar))
+    TvPrefs.say(if (was) "اتلغى الاشتراك في ${v.channel}" else "تم الاشتراك في ${v.channel}")
+}
+
+/** Hold OK on a card: subscribe / open channel / save. */
+@Composable
+private fun TvCardMenu(v: Vid, onPlay: () -> Unit) {
+    val first = remember { FocusRequester() }
+    BackHandler { TvPrefs.menuFor.value = null }
+    LaunchedEffect(v.url) { delay(80); try { first.requestFocus() } catch (_: Exception) { } }
+    Box(Modifier.fillMaxSize().background(Color(0xAA000000)), contentAlignment = Alignment.Center) {
+        Column(Modifier.width(520.dp).clip(RoundedCornerShape(18.dp)).background(Color(0xFF1E1E1E)).padding(18.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(v.title, style = G.t(19, FontWeight.Bold, line = 1.3f), maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 20.dp, bottom = 4.dp))
+            Text(v.channel, style = G.t(15, color = G.muted), modifier = Modifier.padding(start = 20.dp, bottom = 10.dp))
+            if (v.channelUrl.isNotBlank()) {
+                val subbed = Store.isSubscribed(v.channelUrl)
+                TvOption(if (subbed) "إلغاء الاشتراك في ${v.channel}" else "اشتراك في ${v.channel}", modifier = Modifier.focusRequester(first)) {
+                    toggleSub(v); TvPrefs.menuFor.value = null
+                }
+                TvOption("افتح القناة") { TvPrefs.menuFor.value = null; TvPrefs.channel.value = v.channelUrl }
+            }
+            TvOption("شغّل", modifier = if (v.channelUrl.isBlank()) Modifier.focusRequester(first) else Modifier) { onPlay() }
+            val saved = Store.isSaved(v.url)
+            TvOption(if (saved) "شيله من المحفوظات" else "حفظ") {
+                Store.toggleSaved(v); TvPrefs.say(if (saved) "اتشال من المحفوظات" else "اتحفظ"); TvPrefs.menuFor.value = null
+            }
+            if (TvPrefs.resume.containsKey(v.url)) TvOption("شيله من «كمّل المشاهدة»") {
+                TvPrefs.saveResume(v, 0, 1); TvPrefs.menuFor.value = null
+            }
+        }
+    }
+}
+
+@Composable
+private fun TvToast(modifier: Modifier) {
+    val t = TvPrefs.toast.value
+    LaunchedEffect(t) { if (t != null) { delay(2500); TvPrefs.toast.value = null } }
+    AnimatedVisibility(visible = t != null, enter = fadeIn(), exit = fadeOut(), modifier = modifier.padding(bottom = 40.dp)) {
+        Text(t ?: "", style = G.t(19, FontWeight.Medium, Color.Black, 1.2f),
+            modifier = Modifier.clip(RoundedCornerShape(26.dp)).background(Color.White).padding(horizontal = 26.dp, vertical = 14.dp))
+    }
+}
+
+/** A channel in search results: picture, name and a subscribe button. */
+@Composable
+private fun TvChannelChip(ch: com.ali.mushahad.next.data.Channel) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(170.dp)) {
+        var f by remember { mutableStateOf(false) }
+        Box(
+            Modifier.size(110.dp).onFocusChanged { f = it.isFocused }.clip(CircleShape)
+                .border(if (f) 4.dp else 0.dp, if (f) Color.White else Color.Transparent, CircleShape)
+                .clickable { TvPrefs.channel.value = ch.url }
+        ) { Avatar(ch.avatar, ch.name, 110.dp) }
+        Spacer(Modifier.height(8.dp))
+        Text(ch.name, style = G.t(16, FontWeight.Medium, line = 1.2f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Spacer(Modifier.height(8.dp))
+        val subbed = Store.isSubscribed(ch.url)
+        TvPill(if (subbed) "مشترك" else "اشتراك", Ic.BELL, filled = subbed) {
+            Store.toggleSubscription(ch)
+            TvPrefs.say(if (subbed) "اتلغى الاشتراك في ${ch.name}" else "تم الاشتراك في ${ch.name}")
         }
     }
 }
