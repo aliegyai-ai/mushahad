@@ -53,6 +53,11 @@ object Players {
     var mainMaxHeight = 720
 
     private var lastInfo: StreamInfo? = null
+
+    /** Chapters of the playing video: start (ms) and title. Empty when it has none. */
+    fun chapters(): List<Pair<Long, String>> = try {
+        lastInfo?.streamSegments?.map { it.startTimeSeconds * 1000L to (it.title ?: "") }?.sortedBy { it.first } ?: emptyList()
+    } catch (_: Exception) { emptyList() }
     private var fallbackStep = 0
 
     // ---- queue (playlist) and autoplay ----

@@ -1,5 +1,8 @@
 package com.ali.mushahad.next.ui
 
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
@@ -176,82 +179,161 @@ fun PlayerControls(player: ExoPlayer, landscape: Boolean, onMinimize: () -> Unit
 
             AnimatedVisibility(visible = visible, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.fillMaxSize()) {
                 Box(Modifier.fillMaxSize().background(Color(0x66000000))) {
-                    // top: minimise + settings
-                    Row(Modifier.fillMaxWidth().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                        IconBtn(Ic.CHEV_DOWN, "تصغير", Color.White, 44.dp, 24.dp) {
-                            if (landscape) setFullScreen(context, false) else onMinimize()
+                    // top: settings + captions on the left, minimise on the right (like YouTube in Arabic)
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        IconBtn(Ic.SETTINGS, "الإعدادات", Color.White, 46.dp, 26.dp) { AppState.playerMenu.value = true; lastTouch = System.currentTimeMillis() }
+                        Box {
+                            IconBtn(Ic.CC, "الترجمة", Color.White, 46.dp, 26.dp, filled = Players.chosenCaption.value != null) {
+                                AppState.playerMenu.value = true; lastTouch = System.currentTimeMillis()
+                            }
                         }
-                        Spacer(Modifier.weight(1f))
                         val dub = Players.audioLabel()
                         if (dub != null) {
-                            Text(if (dub == "عربي") "مدبلج" else dub, style = G.t(12, FontWeight.Bold, G.accentInk, 1.1f),
-                                modifier = Modifier.padding(end = 6.dp).clip(RoundedCornerShape(4.dp)).background(G.accent).padding(horizontal = 6.dp, vertical = 1.dp))
+                            Text(if (dub == "عربي") "مدبلج" else dub, style = G.t(12, FontWeight.Bold, Color.White, 1.1f),
+                                modifier = Modifier.padding(start = 6.dp).clip(RoundedCornerShape(4.dp)).background(Color(0x66000000)).padding(horizontal = 6.dp, vertical = 2.dp))
                         }
-                        val cc = Players.chosenCaption.value
-                        if (cc != null) {
-                            Text("CC", style = G.t(12, FontWeight.Bold, G.accentInk, 1.1f),
-                                modifier = Modifier.clip(RoundedCornerShape(4.dp)).background(G.accent).padding(horizontal = 5.dp, vertical = 1.dp))
+                        Spacer(Modifier.weight(1f))
+                        IconBtn(Ic.CHEV_DOWN, "تصغير", Color.White, 46.dp, 26.dp) {
+                            if (landscape) setFullScreen(context, false) else onMinimize()
                         }
-                        IconBtn(Ic.SETTINGS, "الإعدادات", Color.White, 44.dp, 22.dp) { AppState.playerMenu.value = true; lastTouch = System.currentTimeMillis() }
                     }
-                    // center: previous · play / pause · next
-                    Row(Modifier.align(Alignment.Center), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(28.dp)) {
-                    Box(Modifier.size(46.dp)) {
-                        if (Players.hasPrevious()) IconBtn(Ic.PREV, "السابق", Color.White, 46.dp, 24.dp) { Players.playPrevious(); lastTouch = System.currentTimeMillis() }
-                    }
-                    Box {
-                        if (buffering) {
-                            CircularProgressIndicator(color = Color.White, strokeWidth = 3.dp, modifier = Modifier.size(48.dp))
-                        } else {
-                            Box(
-                                Modifier.size(62.dp).clip(CircleShape).background(Color(0x59000000))
-                                    .clickable {
-                                        if (player.playbackState == Player.STATE_ENDED) player.seekTo(0)
-                                        if (player.isPlaying) player.pause() else { player.prepare(); player.play() }
-                                        lastTouch = System.currentTimeMillis()
-                                    },
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(Ic.of(if (playing) Ic.PAUSE else Ic.PLAY, filled = true), if (playing) "إيقاف مؤقت" else "تشغيل", tint = Color.White, modifier = Modifier.size(30.dp))
+                    // center: previous · play / pause · next, each in a soft dark circle
+                    Row(Modifier.align(Alignment.Center), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(36.dp)) {
+                        val hasPrev = Players.hasPrevious()
+                        val hasNext = Players.hasNext()
+                        Box(Modifier.size(52.dp).clip(CircleShape).background(Color(0x40000000)), contentAlignment = Alignment.Center) {
+                            IconBtn(Ic.PREV, "السابق", if (hasPrev) Color.White else Color(0x66FFFFFF), 52.dp, 26.dp, filled = true) {
+                                if (hasPrev) Players.playPrevious() else player.seekTo(0)
+                                lastTouch = System.currentTimeMillis()
+                            }
+                        }
+                        Box(Modifier.size(68.dp), contentAlignment = Alignment.Center) {
+                            if (buffering) {
+                                CircularProgressIndicator(color = Color.White, strokeWidth = 3.dp, modifier = Modifier.size(50.dp))
+                            } else {
+                                Box(
+                                    Modifier.size(68.dp).clip(CircleShape).background(Color(0x40000000))
+                                        .clickable {
+                                            if (player.playbackState == Player.STATE_ENDED) player.seekTo(0)
+                                            if (player.isPlaying) player.pause() else { player.prepare(); player.play() }
+                                            lastTouch = System.currentTimeMillis()
+                                        },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(Ic.of(if (playing) Ic.PAUSE else Ic.PLAY, filled = true), if (playing) "إيقاف مؤقت" else "تشغيل", tint = Color.White, modifier = Modifier.size(38.dp))
+                                }
+                            }
+                        }
+                        Box(Modifier.size(52.dp).clip(CircleShape).background(Color(0x40000000)), contentAlignment = Alignment.Center) {
+                            IconBtn(Ic.NEXT, "التالي", if (hasNext) Color.White else Color(0x66FFFFFF), 52.dp, 26.dp, filled = true) {
+                                if (hasNext) { Players.playNext(); lastTouch = System.currentTimeMillis() }
                             }
                         }
                     }
-                    Box(Modifier.size(46.dp)) {
-                        if (Players.hasNext()) IconBtn(Ic.NEXT, "التالي", Color.White, 46.dp, 24.dp) { Players.playNext(); lastTouch = System.currentTimeMillis() }
-                    }
-                    }
-                    // bottom: time, seek bar, full screen
-                    Column(
+                    // bottom: time pill, chapter pill, full screen
+                    val chapters = Players.chapters()
+                    val shown = scrubbing?.let { (it * duration).toLong() } ?: position
+                    Row(
                         Modifier.align(Alignment.BottomCenter).fillMaxWidth()
-                            .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0x99000000))))
-                            .padding(start = 12.dp, end = 4.dp, bottom = if (landscape) 10.dp else 0.dp)
+                            .padding(start = 10.dp, end = 10.dp, bottom = if (landscape) 30.dp else 14.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            val shown = scrubbing?.let { (it * duration).toLong() } ?: position
-                            Text("${fmtDuration(shown / 1000)} / ${fmtDuration(duration / 1000)}", style = G.t(12, FontWeight.SemiBold, Color.White, 1.2f))
-                            Spacer(Modifier.weight(1f))
-                            if (Players.speed.value != 1f) {
-                                Text(speedLabel(Players.speed.value), style = G.t(12, FontWeight.Bold, Color.White, 1.2f), modifier = Modifier.padding(end = 6.dp))
+                        Text(
+                            "${fmtDuration(shown / 1000)} / ${fmtDuration(duration / 1000)}", style = G.t(14, FontWeight.Medium, Color.White, 1.2f),
+                            modifier = Modifier.clip(RoundedCornerShape(16.dp)).background(Color(0x66000000)).padding(horizontal = 10.dp, vertical = 5.dp)
+                        )
+                        val chapter = chapters.lastOrNull { it.first <= shown }?.second
+                        if (!chapter.isNullOrBlank()) {
+                            Spacer(Modifier.width(6.dp))
+                            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                                Row(
+                                    Modifier.weight(1f, fill = false).clip(RoundedCornerShape(16.dp)).background(Color(0x66000000))
+                                        .padding(horizontal = 10.dp, vertical = 5.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(chapter, style = G.t(14, FontWeight.Medium, Color.White, 1.2f), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                                    Text("  ›", style = G.t(16, FontWeight.Medium, Color.White, 1.1f))
+                                }
                             }
-                            IconBtn(if (landscape) Ic.FS_EXIT else Ic.FS, if (landscape) "خروج من ملء الشاشة" else "ملء الشاشة", Color.White, 40.dp, 22.dp) {
+                        }
+                        Spacer(Modifier.weight(0.01f))
+                        if (Players.speed.value != 1f) {
+                            Text(speedLabel(Players.speed.value), style = G.t(12, FontWeight.Bold, Color.White, 1.2f),
+                                modifier = Modifier.padding(horizontal = 6.dp).clip(RoundedCornerShape(10.dp)).background(Color(0x66000000)).padding(horizontal = 6.dp, vertical = 3.dp))
+                        }
+                        Box(Modifier.size(44.dp).clip(CircleShape).background(Color(0x40000000)), contentAlignment = Alignment.Center) {
+                            IconBtn(if (landscape) Ic.FS_EXIT else Ic.FS, if (landscape) "خروج من ملء الشاشة" else "ملء الشاشة", Color.White, 44.dp, 24.dp) {
                                 setFullScreen(context, !landscape)
                             }
                         }
-                        Slider(
-                            value = scrubbing ?: if (duration > 0) (position.toFloat() / duration).coerceIn(0f, 1f) else 0f,
-                            onValueChange = { scrubbing = it; lastTouch = System.currentTimeMillis() },
-                            onValueChangeFinished = {
-                                scrubbing?.let { player.seekTo((it * duration).toLong()) }
-                                scrubbing = null
-                            },
-                            colors = SliderDefaults.colors(thumbColor = G.red, activeTrackColor = G.red, inactiveTrackColor = Color(0x55FFFFFF)),
-                            modifier = Modifier.fillMaxWidth().height(28.dp).padding(end = 8.dp)
-                        )
                     }
                 }
             }
+
+            // thin seek line on the very bottom edge — always there, with a dot while controls show
+            SeekLine(
+                player = player, position = position, duration = duration, chapters = Players.chapters().map { it.first },
+                scrubbing = scrubbing, showThumb = visible, landscape = landscape,
+                onScrub = { scrubbing = it; visible = true; lastTouch = System.currentTimeMillis() },
+                onDone = { scrubbing?.let { player.seekTo((it * duration).toLong()) }; scrubbing = null },
+                modifier = Modifier.align(Alignment.BottomCenter)
+            )
         }
     }
+}
+
+/** YouTube's seek bar: a hairline at the player's bottom edge, red for watched, grey for loaded, gaps between chapters. */
+@Composable
+private fun SeekLine(
+    player: ExoPlayer, position: Long, duration: Long, chapters: List<Long>, scrubbing: Float?, showThumb: Boolean, landscape: Boolean,
+    onScrub: (Float) -> Unit, onDone: () -> Unit, modifier: Modifier
+) {
+    val frac = scrubbing ?: if (duration > 0) (position.toFloat() / duration).coerceIn(0f, 1f) else 0f
+    val buffered = if (duration > 0) (player.bufferedPosition.toFloat() / duration).coerceIn(0f, 1f) else 0f
+    val active = scrubbing != null
+    Box(
+        modifier.fillMaxWidth().height(28.dp).padding(horizontal = if (landscape) 16.dp else 0.dp)
+            .padding(bottom = if (landscape) 16.dp else 0.dp)
+            .pointerInput(duration) {
+                detectTapGestures(onPress = { o ->
+                    if (duration <= 0) return@detectTapGestures
+                    onScrub((o.x / size.width).coerceIn(0f, 1f))
+                    tryAwaitRelease()
+                    onDone()
+                })
+            }
+            .pointerInput(duration) {
+                detectHorizontalDragGestures(
+                    onDragStart = { o -> if (duration > 0) onScrub((o.x / size.width).coerceIn(0f, 1f)) },
+                    onDragEnd = onDone, onDragCancel = onDone,
+                    onHorizontalDrag = { ch, _ -> ch.consume(); if (duration > 0) onScrub((ch.position.x / size.width).coerceIn(0f, 1f)) }
+                )
+            }
+            .drawBehind {
+                val h = (if (active) 4.dp else 2.5.dp).toPx()
+                val y = size.height - h
+                val w = size.width
+                val gap = 2.dp.toPx()
+                // chapter breaks as cut points
+                val cuts = chapters.filter { it > 0 && duration > 0 }.map { it.toFloat() / duration * w }
+                fun bar(from: Float, to: Float, color: Color) {
+                    if (to <= from) return
+                    var start = from
+                    for (c in cuts) {
+                        if (c <= start || c >= to) continue
+                        drawRect(color, androidx.compose.ui.geometry.Offset(start, y), androidx.compose.ui.geometry.Size((c - gap / 2 - start).coerceAtLeast(0f), h))
+                        start = c + gap / 2
+                    }
+                    drawRect(color, androidx.compose.ui.geometry.Offset(start, y), androidx.compose.ui.geometry.Size((to - start).coerceAtLeast(0f), h))
+                }
+                bar(0f, w, Color(0x40FFFFFF))
+                bar(0f, buffered * w, Color(0x66FFFFFF))
+                bar(0f, frac * w, G.red)
+                if (showThumb || active) {
+                    drawCircle(G.red, radius = (if (active) 9.dp else 7.dp).toPx(), center = androidx.compose.ui.geometry.Offset(frac * w, y + h / 2))
+                }
+            }
+    )
 }
 
 private fun capLabel(c: Players.Caption) = if (c.translated) c.label else c.label + if (c.auto) " (تلقائية)" else ""
