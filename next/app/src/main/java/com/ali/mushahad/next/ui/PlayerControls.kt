@@ -1,5 +1,7 @@
 package com.ali.mushahad.next.ui
 
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -235,7 +237,7 @@ fun PlayerControls(player: ExoPlayer, landscape: Boolean, onMinimize: () -> Unit
                     val shown = scrubbing?.let { (it * duration).toLong() } ?: position
                     Row(
                         Modifier.align(Alignment.BottomCenter).fillMaxWidth()
-                            .padding(start = 10.dp, end = 10.dp, bottom = if (landscape) 30.dp else 14.dp),
+                            .padding(start = 10.dp, end = 10.dp, bottom = if (landscape) 44.dp else 22.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
@@ -292,46 +294,50 @@ private fun SeekLine(
     val buffered = if (duration > 0) (player.bufferedPosition.toFloat() / duration).coerceIn(0f, 1f) else 0f
     val active = scrubbing != null
     Box(
-        modifier.fillMaxWidth().height(28.dp).padding(horizontal = if (landscape) 16.dp else 0.dp)
+        modifier.fillMaxWidth().height(40.dp).padding(horizontal = if (landscape) 16.dp else 0.dp)
             .padding(bottom = if (landscape) 16.dp else 0.dp)
+            // one handler for press + drag: the finger owns the bar at once, nothing else steals it
             .pointerInput(duration) {
-                detectTapGestures(onPress = { o ->
-                    if (duration <= 0) return@detectTapGestures
-                    onScrub((o.x / size.width).coerceIn(0f, 1f))
-                    tryAwaitRelease()
+                awaitEachGesture {
+                    val down = awaitFirstDown()
+                    if (duration <= 0) return@awaitEachGesture
+                    down.consume()
+                    val r = 9.dp.toPx()
+                    fun at(x: Float) = ((x - r) / (size.width - 2 * r)).coerceIn(0f, 1f)
+                    onScrub(at(down.position.x))
+                    while (true) {
+                        val ev = awaitPointerEvent()
+                        val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
+                        if (!ch.pressed) { ch.consume(); break }
+                        ch.consume()
+                        onScrub(at(ch.position.x))
+                    }
                     onDone()
-                })
-            }
-            .pointerInput(duration) {
-                detectHorizontalDragGestures(
-                    onDragStart = { o -> if (duration > 0) onScrub((o.x / size.width).coerceIn(0f, 1f)) },
-                    onDragEnd = onDone, onDragCancel = onDone,
-                    onHorizontalDrag = { ch, _ -> ch.consume(); if (duration > 0) onScrub((ch.position.x / size.width).coerceIn(0f, 1f)) }
-                )
+                }
             }
             .drawBehind {
-                val h = (if (active) 4.dp else 2.5.dp).toPx()
-                val y = size.height - h
+                val h = (if (active) 4.dp else 3.dp).toPx()
+                val r = (if (active) 9.dp else 7.dp).toPx()
+                val y = size.height - 7.dp.toPx() - h / 2      // centre of the line
                 val w = size.width
+                val pad = 9.dp.toPx()
+                val span = w - 2 * pad
                 val gap = 2.dp.toPx()
-                // chapter breaks as cut points
-                val cuts = chapters.filter { it > 0 && duration > 0 }.map { it.toFloat() / duration * w }
+                val cuts = chapters.filter { it > 0 && duration > 0 }.map { pad + it.toFloat() / duration * span }
                 fun bar(from: Float, to: Float, color: Color) {
                     if (to <= from) return
                     var start = from
                     for (c in cuts) {
                         if (c <= start || c >= to) continue
-                        drawRect(color, androidx.compose.ui.geometry.Offset(start, y), androidx.compose.ui.geometry.Size((c - gap / 2 - start).coerceAtLeast(0f), h))
+                        drawRect(color, androidx.compose.ui.geometry.Offset(start, y - h / 2), androidx.compose.ui.geometry.Size((c - gap / 2 - start).coerceAtLeast(0f), h))
                         start = c + gap / 2
                     }
-                    drawRect(color, androidx.compose.ui.geometry.Offset(start, y), androidx.compose.ui.geometry.Size((to - start).coerceAtLeast(0f), h))
+                    drawRect(color, androidx.compose.ui.geometry.Offset(start, y - h / 2), androidx.compose.ui.geometry.Size((to - start).coerceAtLeast(0f), h))
                 }
                 bar(0f, w, Color(0x66FFFFFF))
-                bar(0f, buffered * w, Color(0x99FFFFFF))
-                bar(0f, frac * w, G.red)
-                if (showThumb || active) {
-                    drawCircle(G.red, radius = (if (active) 9.dp else 7.dp).toPx(), center = androidx.compose.ui.geometry.Offset(frac * w, y + h / 2))
-                }
+                bar(0f, pad + buffered * span, Color(0x99FFFFFF))
+                bar(0f, pad + frac * span, G.red)
+                if (showThumb || active) drawCircle(G.red, radius = r, center = androidx.compose.ui.geometry.Offset(pad + frac * span, y))
             }
     )
 }
