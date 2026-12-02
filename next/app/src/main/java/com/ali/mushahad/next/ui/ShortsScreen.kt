@@ -173,7 +173,7 @@ fun ShortsScreen() {
             val v = list[page]
             val current = page == pager.settledPage
             Box(Modifier.fillMaxSize()) {
-                Img(v.thumb, Modifier.fillMaxSize())
+                Img(v.thumb, Modifier.fillMaxSize(), tall = true)
                 if (current) {
                     PlayerSurface(player, Modifier.fillMaxSize(), zoom = true, texture = true)
                     if (!ready) CircularProgressIndicator(color = G.accent, modifier = Modifier.align(Alignment.Center).size(40.dp))

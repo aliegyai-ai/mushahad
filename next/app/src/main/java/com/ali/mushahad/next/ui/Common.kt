@@ -1,5 +1,7 @@
 package com.ali.mushahad.next.ui
 
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -22,9 +24,31 @@ import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import java.util.Locale
 
+private val ytThumb = Regex("""i\.ytimg\.com/vi(?:_webp)?/([A-Za-z0-9_-]{11})/""")
+
+/**
+ * YouTube thumbnails often arrive small (480×360 with black bars). For a video picture we ask for the
+ * sharp 1280×720 one first, then fall back step by step; for a Short ([tall]) the 720×1280 upright one.
+ */
+fun thumbCandidates(url: String, tall: Boolean = false, hd: Boolean = true): List<String> {
+    if (url.isBlank()) return emptyList()
+    val id = ytThumb.find(url)?.groupValues?.get(1) ?: return listOf(url)
+    if (!hd) return listOf(url)
+    val base = "https://i.ytimg.com/vi/$id/"
+    val list = if (tall) listOf(base + "oar2.jpg", base + "hq720.jpg", base + "maxresdefault.jpg")
+        else listOf(base + "hq720.jpg", base + "maxresdefault.jpg", base + "sddefault.jpg")
+    return (list + url).distinct()
+}
+
 @Composable
-fun Img(url: String, modifier: Modifier = Modifier) {
-    AsyncImage(model = url.ifBlank { null }, contentDescription = null, contentScale = ContentScale.Crop, modifier = modifier.background(G.surface2))
+fun Img(url: String, modifier: Modifier = Modifier, tall: Boolean = false, hd: Boolean = true) {
+    val options = androidx.compose.runtime.remember(url, tall, hd) { thumbCandidates(url, tall, hd) }
+    var i by androidx.compose.runtime.remember(options) { androidx.compose.runtime.mutableIntStateOf(0) }
+    AsyncImage(
+        model = options.getOrNull(i), contentDescription = null, contentScale = ContentScale.Crop,
+        onError = { if (i < options.size - 1) i++ },
+        modifier = modifier.background(G.surface2)
+    )
 }
 
 @Composable

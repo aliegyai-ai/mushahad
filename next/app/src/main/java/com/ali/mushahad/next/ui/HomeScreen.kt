@@ -420,13 +420,13 @@ fun cardMeta(v: Vid): String =
 @Composable
 fun ShortsGrid(shorts: List<Vid>) {
     val all = AppState.homeShorts.value
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(G.surface).padding(bottom = 6.dp)) {
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)).background(G.surface).padding(bottom = 4.dp)) {
         Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Shorts", style = G.t(22, FontWeight.Bold, line = 1.2f), modifier = Modifier.weight(1f).padding(vertical = 10.dp))
-            IconBtn(Ic.MORE_H, "خيارات", G.text, 44.dp, 24.dp) { }
+            IconBtn(Ic.MORE_H, "خيارات", G.text, 44.dp, 26.dp, filled = true) { }
         }
         shorts.chunked(2).forEach { row ->
-            Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 row.forEach { s ->
                     ShortTile(s, Modifier.weight(1f)) {
                         val list = all.ifEmpty { shorts }
@@ -441,9 +441,9 @@ fun ShortsGrid(shorts: List<Vid>) {
 
 @Composable
 private fun ShortTile(s: Vid, modifier: Modifier, onClick: () -> Unit) {
-    val fresh = s.published > 0 && System.currentTimeMillis() - s.published < 3 * 24 * 3600_000L
-    Box(modifier.aspectRatio(0.67f).clip(RoundedCornerShape(16.dp)).clickable(onClickLabel = s.title, onClick = onClick)) {
-        Img(s.thumb, Modifier.fillMaxSize())
+    val fresh = s.published > 0 && System.currentTimeMillis() - s.published < 24 * 3600_000L
+    Box(modifier.aspectRatio(0.67f).clip(RoundedCornerShape(3.dp)).clickable(onClickLabel = s.title, onClick = onClick)) {
+        Img(s.thumb, Modifier.fillMaxSize(), tall = true)
         Box(
             Modifier.align(Alignment.BottomCenter).fillMaxWidth()
                 .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xB8000000))))
@@ -459,7 +459,7 @@ private fun ShortTile(s: Vid, modifier: Modifier, onClick: () -> Unit) {
             )
         }
         Box(Modifier.align(androidx.compose.ui.AbsoluteAlignment.TopLeft)) {
-            IconBtn(Ic.MORE_H, "خيارات أخرى", Color.White, 40.dp, 22.dp) { AppState.sheetFor.value = s }
+            IconBtn(Ic.MORE_H, "خيارات أخرى", Color.White, 42.dp, 24.dp, filled = true) { AppState.sheetFor.value = s }
         }
     }
 }

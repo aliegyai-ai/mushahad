@@ -205,7 +205,7 @@ private fun TvCard(v: Vid, width: Dp, tall: Boolean, onClick: () -> Unit, modifi
                 .clip(RoundedCornerShape(12.dp))
                 .border(if (focused) 4.dp else 0.dp, if (focused) Color.White else Color.Transparent, RoundedCornerShape(12.dp))
         ) {
-            Img(TvPrefs.thumb(v.thumb), Modifier.fillMaxSize())
+            Img(TvPrefs.thumb(v.thumb), Modifier.fillMaxSize(), tall = tall, hd = !TvPrefs.dataSaver.value)
             if (!tall) DurationBadge(v.duration, v.isLive)
             TvPrefs.resume[v.url]?.let { (pos, dur, _) ->
                 Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(5.dp).background(Color(0x66FFFFFF))) {
