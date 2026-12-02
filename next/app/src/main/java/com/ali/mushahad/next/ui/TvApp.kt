@@ -87,7 +87,7 @@ fun isTv(context: android.content.Context): Boolean =
         context.packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_LEANBACK)
 
 private enum class TvSection(val label: String, val icon: String) {
-    SEARCH("بحث", Ic.SEARCH), HOME("الرئيسية", Ic.HOME), SUBS("الاشتراكات", Ic.SUBS), LIBRARY("المكتبة", Ic.HISTORY)
+    SEARCH("بحث", Ic.SEARCH), HOME("الرئيسية", Ic.HOME), SUBS("الاشتراكات", Ic.SUBS), LIBRARY("المكتبة", Ic.HISTORY), SETTINGS("الإعدادات", Ic.SETTINGS)
 }
 
 private data class TvRowData(val title: String, val vids: List<Vid>, val tall: Boolean = false)
@@ -97,23 +97,30 @@ private data class TvRowData(val title: String, val vids: List<Vid>, val tall: B
 fun TvApp() {
     var section by remember { mutableStateOf(TvSection.HOME) }
     var playing by remember { mutableStateOf<Vid?>(null) }
+    var channel by remember { mutableStateOf<String?>(null) }
     val open: (Vid) -> Unit = { playing = it }
 
-    BackHandler(enabled = playing == null && section != TvSection.HOME) { section = TvSection.HOME }
+    BackHandler(enabled = playing == null && channel == null && section != TvSection.HOME) { section = TvSection.HOME }
+    BackHandler(enabled = playing == null && channel != null) { channel = null }
 
     Box(Modifier.fillMaxSize().background(G.bg)) {
         Row(Modifier.fillMaxSize()) {
-            TvRail(section) { section = it }
+            TvRail(section) { section = it; channel = null }
             Box(Modifier.weight(1f).fillMaxHeight()) {
-                when (section) {
+                val ch = channel
+                if (ch != null) TvChannel(ch, open)
+                else when (section) {
                     TvSection.HOME -> TvHome(open)
                     TvSection.SUBS -> TvSubs(open)
                     TvSection.LIBRARY -> TvLibrary(open)
                     TvSection.SEARCH -> TvSearch(open)
+                    TvSection.SETTINGS -> TvSettings()
                 }
             }
         }
-        playing?.let { v -> TvPlayer(v, onClose = { playing = null }, onOpen = { playing = it }) }
+        playing?.let { v ->
+            TvPlayer(v, onClose = { playing = null }, onOpen = { playing = it }, onChannel = { url -> playing = null; channel = url })
+        }
     }
 }
 
@@ -342,7 +349,7 @@ private fun TvSearch(open: (Vid) -> Unit) {
 // ------------------------------------------------------------------ full-screen player
 
 @Composable
-private fun TvPlayer(vid: Vid, onClose: () -> Unit, onOpen: (Vid) -> Unit) {
+private fun TvPlayer(vid: Vid, onClose: () -> Unit, onOpen: (Vid) -> Unit, onChannel: (String) -> Unit) {
     val context = LocalContext.current
     val player = remember { Players.main(context) }
     var visible by remember { mutableStateOf(true) }
@@ -354,6 +361,12 @@ private fun TvPlayer(vid: Vid, onClose: () -> Unit, onOpen: (Vid) -> Unit) {
     var seekNote by remember { mutableStateOf("") }
     val focus = remember { FocusRequester() }
     val now = Players.nowPlaying.value ?: vid
+    var panel by remember { mutableIntStateOf(0) }       // 0 nothing, 1 the action buttons, 2 settings
+    val firstAction = remember { FocusRequester() }
+    LaunchedEffect(panel) {
+        delay(60)
+        try { if (panel == 0) focus.requestFocus() else if (panel == 1) firstAction.requestFocus() } catch (_: Exception) { }
+    }
 
     LaunchedEffect(vid.url) {
         if (Players.nowPlaying.value?.url != vid.url) { Players.clearQueue(); Players.playVid(vid) }
@@ -369,14 +382,18 @@ private fun TvPlayer(vid: Vid, onClose: () -> Unit, onOpen: (Vid) -> Unit) {
             delay(250)
         }
     }
-    LaunchedEffect(visible, poke, playing) {
-        if (visible && playing) { delay(4500); visible = false }
+    LaunchedEffect(visible, poke, playing, panel) {
+        if (visible && playing && panel == 0) { delay(4500); visible = false }
     }
     LaunchedEffect(seekNote, poke) { if (seekNote.isNotEmpty()) { delay(900); seekNote = "" } }
 
     BackHandler {
-        if (visible && playing) visible = false
-        else { player.pause(); onClose() }
+        when {
+            panel == 2 -> panel = 1
+            panel == 1 -> panel = 0
+            visible && playing -> visible = false
+            else -> { player.pause(); onClose() }
+        }
     }
 
     fun seek(ms: Long) {
@@ -395,6 +412,11 @@ private fun TvPlayer(vid: Vid, onClose: () -> Unit, onOpen: (Vid) -> Unit) {
             .focusRequester(focus).focusable()
             .onPreviewKeyEvent { e ->
                 if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                if (panel != 0) {
+                    // the buttons / settings have the remote; ▲ from the buttons goes back to the video
+                    if (panel == 1 && e.key.nativeKeyCode == AKey.KEYCODE_DPAD_UP) { panel = 0; return@onPreviewKeyEvent true }
+                    return@onPreviewKeyEvent false
+                }
                 when (e.key.nativeKeyCode) {
                     AKey.KEYCODE_DPAD_CENTER, AKey.KEYCODE_ENTER, AKey.KEYCODE_NUMPAD_ENTER,
                     AKey.KEYCODE_MEDIA_PLAY_PAUSE, AKey.KEYCODE_SPACE -> { toggle(); true }
@@ -403,7 +425,8 @@ private fun TvPlayer(vid: Vid, onClose: () -> Unit, onOpen: (Vid) -> Unit) {
                     AKey.KEYCODE_DPAD_RIGHT, AKey.KEYCODE_MEDIA_FAST_FORWARD -> { seek(10_000); true }
                     AKey.KEYCODE_DPAD_LEFT, AKey.KEYCODE_MEDIA_REWIND -> { seek(-10_000); true }
                     AKey.KEYCODE_MEDIA_NEXT -> { Players.upNext.value?.let { onOpen(it) }; true }
-                    AKey.KEYCODE_DPAD_UP, AKey.KEYCODE_DPAD_DOWN -> { visible = true; poke++; true }
+                    AKey.KEYCODE_DPAD_DOWN -> { visible = true; poke++; panel = 1; true }
+                    AKey.KEYCODE_DPAD_UP -> { visible = true; poke++; true }
                     else -> false
                 }
             }
@@ -419,7 +442,7 @@ private fun TvPlayer(vid: Vid, onClose: () -> Unit, onOpen: (Vid) -> Unit) {
                 modifier = Modifier.align(Alignment.Center).clip(RoundedCornerShape(40.dp)).background(Color(0x99000000)).padding(horizontal = 28.dp, vertical = 14.dp))
         }
 
-        AnimatedVisibility(visible = visible || !playing, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.fillMaxSize()) {
+        AnimatedVisibility(visible = visible || !playing || panel != 0, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.fillMaxSize()) {
             Box(Modifier.fillMaxSize()) {
                 Box(
                     Modifier.align(Alignment.BottomCenter).fillMaxWidth()
@@ -429,6 +452,7 @@ private fun TvPlayer(vid: Vid, onClose: () -> Unit, onOpen: (Vid) -> Unit) {
                     Column {
                         Text(now.title, style = G.t(30, FontWeight.Bold, line = 1.25f), maxLines = 2, overflow = TextOverflow.Ellipsis)
                         Spacer(Modifier.height(6.dp))
+                        Players.audioLabel()?.let { Text("الصوت: $it", style = G.t(16, FontWeight.Medium, Color(0xFF3EA6FF))) }
                         Text(now.channel, style = G.t(19, color = Color(0xFFCCCCCC)), maxLines = 1)
                         Spacer(Modifier.height(22.dp))
                         // progress drawn left-to-right, like the video itself
@@ -446,11 +470,166 @@ private fun TvPlayer(vid: Vid, onClose: () -> Unit, onOpen: (Vid) -> Unit) {
                                 Text(fmtDuration(duration / 1000), style = G.t(18, FontWeight.Medium, line = 1.2f))
                             }
                         }
-                        Spacer(Modifier.height(14.dp))
-                        Text("OK: تشغيل / إيقاف   ◀ ▶: ١٠ ثواني   رجوع: خروج", style = G.t(15, color = Color(0xFF9E9E9E)))
+                        Spacer(Modifier.height(18.dp))
+                        if (panel == 0) {
+                            Text("OK: تشغيل / إيقاف    ◀ ▶: ١٠ ثواني    ▼: خيارات    رجوع: خروج", style = G.t(15, color = Color(0xFF9E9E9E)))
+                        } else {
+                            Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                                TvPill("الإعدادات", Ic.SETTINGS, Modifier.focusRequester(firstAction)) { panel = 2 }
+                                if (now.channelUrl.isNotBlank()) TvPill("القناة", Ic.YOU) { player.pause(); onChannel(now.channelUrl) }
+                                Players.upNext.value?.let { nx -> TvPill("التالي", Ic.NEXT) { panel = 0; onOpen(nx) } }
+                                val saved = Store.isSaved(now.url)
+                                TvPill(if (saved) "محفوظ" else "حفظ", Ic.SAVE, filled = saved) { Store.toggleSaved(now) }
+                            }
+                        }
                     }
                 }
             }
+        }
+        if (panel == 2) TvPlayerSettings(Modifier.align(Alignment.CenterEnd))
+    }
+}
+
+@Composable
+private fun TvPill(label: String, icon: String, modifier: Modifier = Modifier, filled: Boolean = false, onClick: () -> Unit) {
+    var f by remember { mutableStateOf(false) }
+    Row(
+        modifier.onFocusChanged { f = it.isFocused }.clip(RoundedCornerShape(26.dp))
+            .background(if (f) Color.White else Color(0x33FFFFFF)).clickable(onClick = onClick)
+            .padding(horizontal = 22.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(Ic.of(icon, filled = filled), null, tint = if (f) Color.Black else Color.White, modifier = Modifier.size(24.dp))
+        Spacer(Modifier.width(10.dp))
+        Text(label, style = G.t(18, FontWeight.Medium, if (f) Color.Black else Color.White, 1.2f))
+    }
+}
+
+@Composable
+private fun TvOption(label: String, value: String = "", selected: Boolean = false, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    var f by remember { mutableStateOf(false) }
+    Row(
+        modifier.fillMaxWidth().onFocusChanged { f = it.isFocused }.clip(RoundedCornerShape(12.dp))
+            .background(if (f) Color.White else Color.Transparent).clickable(onClick = onClick)
+            .padding(horizontal = 20.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        val c = if (f) Color.Black else Color.White
+        Text(if (selected) "✓" else "", style = G.t(18, FontWeight.Bold, c, 1.2f), modifier = Modifier.width(28.dp))
+        Text(label, style = G.t(19, FontWeight.Medium, c, 1.2f), modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (value.isNotBlank()) Text(value, style = G.t(16, color = if (f) Color(0xFF444444) else G.muted, line = 1.2f), maxLines = 1)
+    }
+}
+
+/** Quality / sound / captions / speed, as a panel on the side of the video. */
+@Composable
+private fun TvPlayerSettings(modifier: Modifier) {
+    var page by remember { mutableStateOf("") }
+    val first = remember { FocusRequester() }
+    LaunchedEffect(page) { delay(60); try { first.requestFocus() } catch (_: Exception) { } }
+    BackHandler(enabled = page.isNotEmpty()) { page = "" }
+    fun capName(c: Players.Caption) = if (c.translated) c.label else c.label + if (c.auto) " (تلقائية)" else ""
+    fun spd(x: Float) = (if (x % 1f == 0f) x.toInt().toString() else x.toString()) + "×"
+    Column(
+        modifier.width(440.dp).fillMaxHeight().background(Color(0xF0181818)).padding(horizontal = 18.dp, vertical = 30.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        Text(when (page) { "q" -> "الجودة"; "a" -> "المقطع الصوتي"; "c" -> "الترجمة"; "s" -> "السرعة"; else -> "الإعدادات" },
+            style = G.t(24, FontWeight.Bold, line = 1.2f), modifier = Modifier.padding(start = 20.dp, bottom = 16.dp))
+        LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            when (page) {
+                "" -> {
+                    item { TvOption("الجودة", Players.chosenQuality.value?.let { "${it}p" } ?: "تلقائي", modifier = Modifier.focusRequester(first)) { page = "q" } }
+                    if (Players.audioTracks().size > 1) item { TvOption("المقطع الصوتي", Players.audioLabel() ?: "أصلي") { page = "a" } }
+                    item { TvOption("الترجمة", Players.chosenCaption.value?.let { capName(it) } ?: "متوقفة") { page = "c" } }
+                    item { TvOption("السرعة", spd(Players.speed.value)) { page = "s" } }
+                }
+                "q" -> {
+                    item { TvOption("تلقائي", selected = Players.chosenQuality.value == null, modifier = Modifier.focusRequester(first)) { Players.setQuality(null); page = "" } }
+                    items(Players.qualities()) { q -> TvOption("${q}p", selected = Players.chosenQuality.value == q) { Players.setQuality(q); page = "" } }
+                }
+                "a" -> {
+                    val tracks = Players.audioTracks()
+                    itemsIndexed(tracks) { i, t ->
+                        val sel = if (Players.chosenAudio.value == null) t.original else t.id == Players.chosenAudio.value
+                        TvOption(t.label + if (t.original) " (أصلي)" else "", selected = sel,
+                            modifier = if (i == 0) Modifier.focusRequester(first) else Modifier) { Players.setAudio(t.id); page = "" }
+                    }
+                }
+                "c" -> {
+                    item { TvOption("متوقفة", selected = Players.chosenCaption.value == null, modifier = Modifier.focusRequester(first)) { Players.setCaption(null); page = "" } }
+                    items(Players.captions()) { c -> TvOption(capName(c), selected = Players.chosenCaption.value == c) { Players.setCaption(c); page = "" } }
+                }
+                "s" -> {
+                    val all = listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f)
+                    itemsIndexed(all) { i, x ->
+                        TvOption(if (x == 1f) "عادية" else spd(x), selected = Players.speed.value == x,
+                            modifier = if (i == 0) Modifier.focusRequester(first) else Modifier) { Players.setSpeed(x); page = "" }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ------------------------------------------------------------------ channel page
+
+@Composable
+private fun TvChannel(url: String, open: (Vid) -> Unit) {
+    var page by remember(url) { mutableStateOf<Repo.ChannelPage?>(null) }
+    var rows by remember(url) { mutableStateOf<List<TvRowData>?>(null) }
+    LaunchedEffect(url) {
+        try {
+            val p = Repo.channel(url)
+            page = p
+            val out = ArrayList<TvRowData>()
+            p.videosTab?.let { h ->
+                val v = try { Repo.channelTab(p, h, null, false).items } catch (_: Exception) { emptyList() }
+                v.filter { !it.isShort }.chunked(12).forEachIndexed { i, c -> out += TvRowData(if (i == 0) "الفيديوهات" else "فيديوهات أقدم", c) }
+            }
+            p.shortsTab?.let { h ->
+                val v = try { Repo.channelTab(p, h, null, true).items } catch (_: Exception) { emptyList() }
+                if (v.isNotEmpty()) out += TvRowData("Shorts", v.take(20), tall = true)
+            }
+            rows = out
+        } catch (_: Exception) { rows = emptyList() }
+    }
+    val p = page
+    val r = rows
+    when {
+        p == null || r == null -> TvLoading("بنفتح القناة…")
+        else -> TvRows(r, open, header = {
+            Row(Modifier.padding(horizontal = 40.dp).padding(bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Avatar(p.avatar, p.name, 96.dp)
+                Spacer(Modifier.width(22.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(p.name, style = G.t(32, FontWeight.Bold, line = 1.2f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (p.subscribers > 0) Text(fmtCount(p.subscribers) + " مشترك", style = G.t(18, color = G.muted))
+                }
+                val subbed = Store.isSubscribed(p.url)
+                TvPill(if (subbed) "مشترك" else "اشتراك", Ic.BELL, filled = subbed) {
+                    Store.toggleSubscription(com.ali.mushahad.next.data.Channel(p.url, p.name, p.avatar))
+                }
+            }
+        })
+    }
+}
+
+// ------------------------------------------------------------------ app settings
+
+@Composable
+private fun TvSettings() {
+    val context = LocalContext.current
+    val first = remember { FocusRequester() }
+    LaunchedEffect(Unit) { delay(150); try { first.requestFocus() } catch (_: Exception) { } }
+    Column(Modifier.fillMaxSize().padding(horizontal = 40.dp, vertical = 32.dp).width(700.dp)) {
+        Text("الإعدادات", style = G.t(30, FontWeight.Bold, line = 1.2f), modifier = Modifier.padding(bottom = 20.dp))
+        Column(Modifier.fillMaxWidth(0.6f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            fun onOff(b: Boolean) = if (b) "شغّال" else "مقفول"
+            TvOption("دبلجة عربية تلقائية", onOff(Store.autoDub.value), modifier = Modifier.focusRequester(first)) { Store.setAutoDub(context, !Store.autoDub.value) }
+            TvOption("ترجمة عربية لو مفيش دبلجة", onOff(Store.autoArSubs.value)) { Store.setAutoArSubs(context, !Store.autoArSubs.value) }
+            TvOption("تشغيل الفيديو التالي تلقائياً", onOff(Store.autoplay.value)) { Store.setAutoplay(context, !Store.autoplay.value) }
+            TvOption("إخفاء فيديوهات المزيكا", onOff(Store.noMusic.value)) { Store.setNoMusic(context, !Store.noMusic.value) }
         }
     }
 }
