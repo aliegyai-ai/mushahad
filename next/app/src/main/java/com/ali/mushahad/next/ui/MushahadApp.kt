@@ -1,5 +1,9 @@
 package com.ali.mushahad.next.ui
 
+import androidx.compose.foundation.gestures.horizontalDrag
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.setValue
@@ -196,7 +200,7 @@ private fun TopHeader(current: Tab) {
     }
 }
 
-/** Tab pills with a bubble that stretches toward the new tab and then catches up, like a drop of water. */
+/** Tab pills with a bubble you can grab and drag; it stretches like a drop of water and settles on the nearest tab. */
 @Composable
 private fun LiquidTabs(tabs: List<Pair<Tab, String>>, current: Tab) {
     val bounds = remember { androidx.compose.runtime.mutableStateMapOf<Tab, androidx.compose.ui.geometry.Rect>() }
@@ -204,30 +208,79 @@ private fun LiquidTabs(tabs: List<Pair<Tab, String>>, current: Tab) {
     val left = remember { androidx.compose.animation.core.Animatable(0f) }
     val right = remember { androidx.compose.animation.core.Animatable(0f) }
     var placed by remember { mutableStateOf(false) }
+    var dragging by remember { mutableStateOf(false) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val fast = androidx.compose.animation.core.spring<Float>(dampingRatio = 0.72f, stiffness = 900f)
+    val slow = androidx.compose.animation.core.spring<Float>(dampingRatio = 0.62f, stiffness = 260f)
+    val follow = androidx.compose.animation.core.spring<Float>(dampingRatio = 0.85f, stiffness = 420f)
     val target = bounds[current]
-    LaunchedEffect(target) {
-        val r = target ?: return@LaunchedEffect
-        if (!placed) { left.snapTo(r.left); right.snapTo(r.right); placed = true; return@LaunchedEffect }
+
+    suspend fun glideTo(r: androidx.compose.ui.geometry.Rect) {
         val goingRight = r.left > left.value
-        val fast = androidx.compose.animation.core.spring<Float>(dampingRatio = 0.72f, stiffness = 900f)
-        val slow = androidx.compose.animation.core.spring<Float>(dampingRatio = 0.62f, stiffness = 260f)
         kotlinx.coroutines.coroutineScope {
             launch { left.animateTo(r.left, if (goingRight) slow else fast) }
             launch { right.animateTo(r.right, if (goingRight) fast else slow) }
         }
     }
+    fun nearest(x: Float): Tab? = bounds.minByOrNull { (_, r) -> kotlin.math.abs(r.center.x - x) }?.key
+
+    LaunchedEffect(target) {
+        val r = target ?: return@LaunchedEffect
+        if (!placed) { left.snapTo(r.left); right.snapTo(r.right); placed = true; return@LaunchedEffect }
+        if (!dragging) glideTo(r)
+    }
+    val hovered = if (dragging) nearest((left.value + right.value) / 2f) else current
+
     Row(
         Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 10.dp).padding(top = 2.dp, bottom = 8.dp)
             .onGloballyPositioned { rowOrigin = it.positionInRoot() }
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    val x0 = down.position.x + rowOrigin.x
+                    val y0 = down.position.y + rowOrigin.y
+                    val cur = bounds[AppState.tab.value] ?: return@awaitEachGesture
+                    // only a touch on the bubble itself grabs it
+                    if (!placed || x0 < left.value - 8f || x0 > right.value + 8f || y0 < cur.top - 8f || y0 > cur.bottom + 8f) return@awaitEachGesture
+                    val grab = x0 - left.value
+                    val width = right.value - left.value
+                    val tracker = androidx.compose.ui.input.pointer.util.VelocityTracker()
+                    var moved = false
+                    horizontalDrag(down.id) { ch ->
+                        ch.consume()
+                        moved = true
+                        dragging = true
+                        tracker.addPosition(ch.uptimeMillis, ch.position)
+                        val fx = ch.position.x + rowOrigin.x
+                        val first = bounds.values.minOf { it.left }
+                        val last = bounds.values.maxOf { it.right }
+                        val l = (fx - grab).coerceIn(first - 30f, last - width + 30f)
+                        val r = l + width
+                        val goingRight = l > left.value
+                        scope.launch { if (goingRight) right.snapTo(r) else left.snapTo(l) }
+                        scope.launch { if (goingRight) left.animateTo(l, follow) else right.animateTo(r, follow) }
+                    }
+                    if (moved) {
+                        val v = tracker.calculateVelocity().x
+                        val center = (left.value + right.value) / 2f
+                        val t = nearest(center + v * 0.12f) ?: AppState.tab.value
+                        val r = bounds[t]
+                        dragging = false
+                        if (r != null) scope.launch { glideTo(r) }
+                        if (t != AppState.tab.value) goTab(t)
+                    }
+                }
+            }
             .drawBehind {
-                if (!placed || target == null) return@drawBehind
+                val ref = target ?: return@drawBehind
+                if (!placed) return@drawBehind
                 val l = left.value - rowOrigin.x
                 val w = right.value - left.value
-                val h = target.height
-                // a little squash while it travels
-                val stretch = ((w - target.width) / target.width.coerceAtLeast(1f)).coerceIn(0f, 1f)
-                val hh = h * (1f - 0.12f * stretch)
-                val top = target.top - rowOrigin.y + (h - hh) / 2f
+                val h = ref.height
+                // a little squash while it travels or stretches
+                val stretch = (kotlin.math.abs(w - ref.width) / ref.width.coerceAtLeast(1f)).coerceIn(0f, 1f)
+                val hh = h * (1f - 0.14f * stretch)
+                val top = ref.top - rowOrigin.y + (h - hh) / 2f
                 val rad = androidx.compose.ui.geometry.CornerRadius(hh / 2f)
                 drawRoundRect(G.tabOn, androidx.compose.ui.geometry.Offset(l, top), androidx.compose.ui.geometry.Size(w, hh), rad)
                 drawRoundRect(G.tabOnLine, androidx.compose.ui.geometry.Offset(l, top), androidx.compose.ui.geometry.Size(w, hh), rad,
@@ -236,7 +289,7 @@ private fun LiquidTabs(tabs: List<Pair<Tab, String>>, current: Tab) {
         horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically
     ) {
         tabs.forEach { (t, label) ->
-            val on = t == current
+            val on = t == hovered
             Text(
                 label,
                 style = G.t(16, FontWeight.Medium, if (on) G.text else Color(0xFFE6E6E6), 1.2f),
