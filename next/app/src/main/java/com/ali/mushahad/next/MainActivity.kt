@@ -26,8 +26,19 @@ import com.google.common.util.concurrent.ListenableFuture
 class MainActivity : ComponentActivity() {
     private var controller: ListenableFuture<MediaController>? = null
 
+    private fun updateAwake() {
+        val playing = listOf(Players.main(this), Players.shorts(this), Players.shorts2(this)).any { it.isPlaying }
+        if (playing) window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        else window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // keep the screen (and the TV) awake while any video is playing, so the screensaver doesn't come on
+        val awake = object : androidx.media3.common.Player.Listener {
+            override fun onIsPlayingChanged(isPlaying: Boolean) { updateAwake() }
+        }
+        listOf(Players.main(this), Players.shorts(this), Players.shorts2(this)).forEach { it.addListener(awake) }
         enableEdgeToEdge()
         setContent {
             MushahadTheme {
