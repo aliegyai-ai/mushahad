@@ -363,6 +363,9 @@ object Players {
     /** Is what's playing now a download (so quality/fallback don't apply)? */
     fun playingOffline() = loadedUrl != null && lastInfo == null && com.ali.mushahad.next.data.Downloads.doneFor(loadedUrl!!) != null
 
+    /** Video link + where to start it, for the next [playMain] of that same video (used once). */
+    var startAt: Pair<String, Long>? = null
+
     fun playMain(context: Context, vid: Vid, info: StreamInfo) {
         val player = main(context)
         if (com.ali.mushahad.next.data.Downloads.doneFor(vid.url) != null && playOffline(context, vid)) {
@@ -390,7 +393,10 @@ object Players {
         pauseAllExcept(player)
         nowPlaying.value = vid
         loadedUrl = vid.url
-        player.setMediaSource(source)
+        // opened from the home page's floating card: carry on from the second it was at
+        val start = startAt?.takeIf { it.first == vid.url }?.second ?: 0L
+        startAt = null
+        if (start > 0) player.setMediaSource(source, start) else player.setMediaSource(source)
         player.prepare()
         player.playWhenReady = true
         startWatchdog(player)

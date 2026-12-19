@@ -50,6 +50,24 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.Spring
+import androidx.compose.ui.unit.IntOffset
+import kotlin.math.roundToInt
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.draw.shadow
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.media3.common.Player
 import com.ali.mushahad.next.data.FeedEntry
 import com.ali.mushahad.next.data.Repo
@@ -178,7 +196,20 @@ fun HomeScreen() {
     var previewReady by remember { mutableStateOf(false) }
     var muted by remember { mutableStateOf(true) }
     var previewCc by remember { mutableStateOf(false) }   // CC button on the preview (Arabic first)
+    /** The preview you turned the sound on for: it stays put and follows you as a floating card. */
+    var pinned by remember { mutableStateOf<Vid?>(null) }
     val previewPlayer = remember { Players.preview(context) }
+    /** Its card has (mostly) scrolled out of sight → show the floating card instead. */
+    val floating by remember {
+        derivedStateOf {
+            val p = pinned ?: return@derivedStateOf false
+            if (previewUrl != p.url) return@derivedStateOf false
+            val info = listState.layoutInfo
+            val item = info.visibleItemsInfo.firstOrNull { it.key == "v:" + p.url } ?: return@derivedStateOf true
+            val shown = minOf(item.offset + item.size, info.viewportEndOffset) - maxOf(item.offset, info.viewportStartOffset)
+            shown < item.size * 0.35f
+        }
+    }
 
     /** The preview's source, with captions when CC is on. */
     fun previewSource(info: org.schabi.newpipe.extractor.stream.StreamInfo): androidx.media3.exoplayer.source.MediaSource? {
@@ -212,6 +243,8 @@ fun HomeScreen() {
                 .minByOrNull { kotlin.math.abs(it.offset + it.size / 2 - center) }
                 ?.key as? String
         }.distinctUntilChanged().debounce(700).collect { key ->
+            // a preview with sound on keeps playing (it floats) instead of jumping to the next card
+            if (pinned != null) return@collect
             job?.cancel()
             previewReady = false
             previewPlayer.stop()
@@ -245,7 +278,13 @@ fun HomeScreen() {
             previewPlayer.stop()
         }
     }
-    LaunchedEffect(watchOpen) { if (watchOpen) { previewPlayer.stop(); previewReady = false } }
+    LaunchedEffect(watchOpen) {
+        if (watchOpen) {
+            previewPlayer.stop(); previewReady = false
+            // any video opened full: the floating card is done, and previews go back to silent
+            pinned = null; muted = true; previewPlayer.volume = 0f
+        }
+    }
 
     Column(Modifier.fillMaxSize()) {
         var pulled by remember { mutableStateOf(false) }
@@ -273,13 +312,15 @@ fun HomeScreen() {
                         when (e) {
                             is FeedEntry.Video -> VideoCard(
                                 e.vid,
-                                previewing = previewUrl == e.vid.url && previewReady,
-                                attached = previewUrl == e.vid.url,
+                                // while it floats, the video lives in the floating card, not here
+                                previewing = previewUrl == e.vid.url && previewReady && !floating,
+                                attached = previewUrl == e.vid.url && !floating,
                                 previewPlayer = previewPlayer,
                                 muted = muted,
                                 onToggleMute = {
                                     muted = !muted
                                     previewPlayer.volume = if (muted) 0f else 1f
+                                    pinned = if (muted) null else e.vid
                                 },
                                 ccOn = previewCc,
                                 onToggleCc = { togglePreviewCc() }
@@ -304,6 +345,30 @@ fun HomeScreen() {
                         Text("↑  فيديوهات جديدة", style = G.t(13, FontWeight.Bold, G.accentInk, 1.2f))
                     }
                 }
+                val p = pinned
+                if (floating && p != null) FloatingPreviewCard(
+                    vid = p, player = previewPlayer, muted = muted, ccOn = previewCc,
+                    onToggleMute = {
+                        muted = !muted
+                        previewPlayer.volume = if (muted) 0f else 1f
+                    },
+                    onToggleCc = { togglePreviewCc() },
+                    onClose = {
+                        pinned = null
+                        muted = true
+                        previewPlayer.volume = 0f
+                        previewPlayer.stop()
+                        previewReady = false
+                    },
+                    onOpen = {
+                        // the watch page picks up from this second
+                        Players.startAt = p.url to previewPlayer.currentPosition
+                        pinned = null
+                        muted = true
+                        previewPlayer.volume = 0f
+                        openVideo(p)
+                    }
+                )
                 }
             }
         }
@@ -518,5 +583,128 @@ private fun ShortTile(s: Vid, modifier: Modifier, views: Boolean = false, onClic
         Box(Modifier.align(androidx.compose.ui.AbsoluteAlignment.TopLeft)) {
             IconBtn(Ic.MORE_H, "خيارات أخرى", Color.White, 42.dp, 24.dp, filled = true) { AppState.sheetFor.value = s }
         }
+    }
+}
+
+/**
+ * YouTube's floating card: a home preview playing with sound follows you when you scroll away from it.
+ * The video (✕ and pause on top, CC and sound at the bottom, time left), a red progress line,
+ * then the title, channel and buttons. Drag it to the top or the bottom; tap the video to open it
+ * on the watch page from the same second.
+ */
+@Composable
+private fun FloatingPreviewCard(
+    vid: Vid,
+    player: androidx.media3.exoplayer.ExoPlayer,
+    muted: Boolean,
+    ccOn: Boolean,
+    onToggleMute: () -> Unit,
+    onToggleCc: () -> Unit,
+    onClose: () -> Unit,
+    onOpen: () -> Unit
+) {
+    val playing = rememberIsPlaying(player)
+    var progress by remember { mutableFloatStateOf(0f) }
+    var left by remember { mutableLongStateOf(0L) }
+    LaunchedEffect(player) {
+        while (true) {
+            val d = player.duration
+            val pos = player.currentPosition
+            progress = if (d > 0) (pos.toFloat() / d).coerceIn(0f, 1f) else 0f
+            left = if (d > 0) ((d - pos) / 1000).coerceAtLeast(0L) else 0L
+            delay(500)
+        }
+    }
+    val liked = Store.liked.contains(vid.url)
+    val saved = Store.isSaved(vid.url)
+    val scope = rememberCoroutineScope()
+
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val maxH = constraints.maxHeight.toFloat()
+        var cardH by remember { mutableIntStateOf(0) }
+        val y = remember { Animatable(0f) }
+        val lowest = (maxH - cardH).coerceAtLeast(0f)
+        Column(
+            Modifier
+                .offset { IntOffset(0, y.value.roundToInt()) }
+                .fillMaxWidth()
+                .onSizeChanged { cardH = it.height }
+                .padding(horizontal = 8.dp, vertical = 6.dp)
+                .shadow(12.dp, RoundedCornerShape(16.dp))
+                .clip(RoundedCornerShape(16.dp))
+                .background(G.surface)
+                .pointerInput(lowest) {
+                    var lastMove = 0f
+                    detectVerticalDragGestures(
+                        onDragEnd = {
+                            // settle at the top or the bottom: where it's nearer, or where it was last pushed
+                            val toBottom = if (kotlin.math.abs(lastMove) > 6f) lastMove > 0f else y.value > lowest / 2f
+                            scope.launch { y.animateTo(if (toBottom) lowest else 0f, spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMediumLow)) }
+                        },
+                        onDragCancel = { scope.launch { y.animateTo(if (y.value > lowest / 2f) lowest else 0f) } },
+                        onVerticalDrag = { change, d ->
+                            change.consume()
+                            lastMove = d
+                            scope.launch { y.snapTo((y.value + d).coerceIn(0f, lowest)) }
+                        }
+                    )
+                }
+        ) {
+            // the video's buttons sit where YouTube puts them, whatever the language
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).background(Color.Black).clickable(onClickLabel = vid.title, onClick = onOpen)) {
+                    PlayerSurface(player, Modifier.fillMaxSize(), zoom = true, texture = true)
+                    Row(Modifier.fillMaxWidth().padding(6.dp)) {
+                        DarkRoundBtn(Ic.CLOSE, "إغلاق", onClick = onClose)
+                        Spacer(Modifier.weight(1f))
+                        DarkRoundBtn(if (playing) Ic.PAUSE else Ic.PLAY, if (playing) "إيقاف مؤقت" else "تشغيل", filled = true) {
+                            if (playing) player.pause() else player.play()
+                        }
+                    }
+                    Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        if (left > 0) Text(
+                            fmtDuration(left), style = G.t(13, FontWeight.Medium, Color.White, 1.2f),
+                            modifier = Modifier.clip(RoundedCornerShape(12.dp)).background(Color(0x99000000)).padding(horizontal = 8.dp, vertical = 3.dp)
+                        )
+                        Spacer(Modifier.weight(1f))
+                        DarkRoundBtn(Ic.CC, if (ccOn) "إخفاء الترجمة" else "إظهار الترجمة", filled = ccOn, onClick = onToggleCc)
+                        Spacer(Modifier.width(6.dp))
+                        DarkRoundBtn(if (muted) Ic.MUTED else Ic.SOUND, if (muted) "تشغيل الصوت" else "كتم الصوت", onClick = onToggleMute)
+                    }
+                }
+                Box(Modifier.fillMaxWidth().height(3.dp).background(Color(0x33FFFFFF))) {
+                    Box(Modifier.fillMaxWidth(progress).fillMaxHeight().background(G.red))
+                }
+            }
+            Column(Modifier.padding(start = 12.dp, end = 4.dp, top = 10.dp, bottom = 4.dp)) {
+                Text(
+                    vid.title, style = G.t(15, FontWeight.Medium, line = 1.35f), maxLines = 2, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.fillMaxWidth().padding(end = 8.dp).clickable(onClick = onOpen)
+                )
+                Spacer(Modifier.height(4.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Avatar(vid.avatar, vid.channel, 28.dp)
+                    Column(Modifier.weight(1f).padding(horizontal = 8.dp)) {
+                        Text(vid.channel, style = G.t(13, color = G.muted), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(cardMeta(vid), style = G.t(12, color = G.muted), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    IconBtn(Ic.LIKE, "أعجبني", G.text, 40.dp, 21.dp, filled = liked) {
+                        if (!liked) com.ali.mushahad.next.data.Taste.liked(vid)
+                        Store.toggleLike(vid.url)
+                    }
+                    IconBtn(Ic.COMMENT, "التعليقات", G.text, 40.dp, 21.dp, onClick = onOpen)
+                    IconBtn(Ic.SAVE, "حفظ", G.text, 40.dp, 21.dp, filled = saved) { Store.toggleSaved(vid) }
+                    IconBtn(Ic.MORE_H, "خيارات أخرى", G.text, 40.dp, 22.dp) { AppState.sheetFor.value = vid }
+                }
+            }
+        }
+    }
+}
+
+/** A white icon in a dark see-through circle, for buttons on top of a video. */
+@Composable
+private fun DarkRoundBtn(path: String, desc: String, filled: Boolean = false, onClick: () -> Unit) {
+    Box(Modifier.size(36.dp).clip(CircleShape).background(Color(0x80000000)), contentAlignment = Alignment.Center) {
+        IconBtn(path, desc, Color.White, 36.dp, 18.dp, filled = filled, onClick = onClick)
     }
 }
