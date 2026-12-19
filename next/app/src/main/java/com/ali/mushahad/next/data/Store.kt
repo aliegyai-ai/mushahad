@@ -17,6 +17,8 @@ object Store {
     val history = mutableStateListOf<Vid>()
     val saved = mutableStateListOf<Vid>()
     val liked = mutableStateListOf<String>()
+    /** 👎 videos: kept on the phone only (nothing is sent anywhere). */
+    val disliked = mutableStateListOf<String>()
     val playlists = mutableStateListOf<Playlist>()
     val autoplay = mutableStateOf(true)
     val backgroundPlay = mutableStateOf(true)
@@ -35,6 +37,7 @@ object Store {
         history.addAll(readArray("history.json").map { Vid.fromJson(it) })
         saved.addAll(readArray("saved.json").map { Vid.fromJson(it) })
         liked.addAll(readArray("liked.json").map { it.optString("url") })
+        disliked.addAll(readArray("disliked.json").map { it.optString("url") })
         playlists.addAll(readArray("playlists.json").map { Playlist.fromJson(it) })
         val prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
         noMusic.value = prefs.getBoolean("noMusic", true)
@@ -106,9 +109,24 @@ object Store {
     fun isSaved(url: String) = saved.any { it.url == url }
 
     fun toggleLike(url: String) {
-        if (!liked.remove(url)) liked.add(url)
+        if (!liked.remove(url)) {
+            liked.add(url)
+            if (disliked.remove(url)) saveDisliked() // a like replaces a 👎
+        }
         save("liked.json", liked.map { org.json.JSONObject().put("url", it) })
     }
+
+    /** 👎: replaces a like, and the suggestions learn from it (see [Taste.dislikedVideo]). */
+    fun toggleDislike(vid: Vid) {
+        if (disliked.remove(vid.url)) { saveDisliked(); return }
+        disliked.add(vid.url)
+        while (disliked.size > 2000) disliked.removeAt(0)
+        saveDisliked()
+        if (liked.remove(vid.url)) save("liked.json", liked.map { org.json.JSONObject().put("url", it) })
+        Taste.dislikedVideo(vid)
+    }
+
+    private fun saveDisliked() = save("disliked.json", disliked.map { org.json.JSONObject().put("url", it) })
 
     // ---- playlists ----
 

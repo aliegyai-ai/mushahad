@@ -109,6 +109,13 @@ object Taste {
         save()
     }
 
+    /** 👎 on a video: its channel counts less, and it stops feeding the home page (softer than «مش مهتم»). */
+    fun dislikedVideo(v: Vid) {
+        addChannel(v.channelUrl, -2.0)
+        synchronized(this) { seeds.removeAll { it.first.url == v.url } }
+        save()
+    }
+
     /** «عدم اقتراح هذه القناة». */
     fun blockChannel(url: String) { addChannel(url, -20.0); save() }
 

@@ -443,8 +443,26 @@ fun ShortsGrid(shorts: List<Vid>) {
     }
 }
 
+/** «Shorts» under a video: one row you swipe sideways (YouTube's watch page), with the view count on each. */
 @Composable
-private fun ShortTile(s: Vid, modifier: Modifier, onClick: () -> Unit) {
+fun ShortsRow(shorts: List<Vid>) {
+    Column(Modifier.fillMaxWidth()) {
+        Row(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Ic.of(Ic.SHORTS, filled = true), null, tint = G.red, modifier = Modifier.size(24.dp))
+            Spacer(Modifier.width(8.dp))
+            Text("Shorts", style = G.t(20, FontWeight.Bold, line = 1.2f))
+        }
+        LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            items(shorts.size, key = { "rs:" + shorts[it].url }) { i ->
+                // opens the Shorts player with exactly this row
+                ShortTile(shorts[i], Modifier.width(158.dp), views = true) { AppState.openShorts(shorts, i) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ShortTile(s: Vid, modifier: Modifier, views: Boolean = false, onClick: () -> Unit) {
     val fresh = s.published > 0 && System.currentTimeMillis() - s.published < 24 * 3600_000L
     Box(modifier.aspectRatio(0.67f).clip(RoundedCornerShape(3.dp)).clickable(onClickLabel = s.title, onClick = onClick)) {
         Img(s.thumb, Modifier.fillMaxSize(), tall = true)
@@ -453,7 +471,10 @@ private fun ShortTile(s: Vid, modifier: Modifier, onClick: () -> Unit) {
                 .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xB8000000))))
                 .padding(start = 12.dp, end = 12.dp, top = 48.dp, bottom = 12.dp)
         ) {
-            Text(s.title, style = G.t(15, FontWeight.Medium, Color.White, 1.3f), maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Column {
+                Text(s.title, style = G.t(15, FontWeight.Medium, Color.White, 1.3f), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                if (views && s.views >= 0) Text(fmtViews(s.views), style = G.t(13, color = Color(0xDDFFFFFF), line = 1.3f), maxLines = 1)
+            }
         }
         if (fresh) {
             Text(

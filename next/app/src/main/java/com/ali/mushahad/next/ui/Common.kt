@@ -105,6 +105,15 @@ fun List<com.ali.mushahad.next.data.Channel>.uniq() = com.ali.mushahad.next.data
 
 fun fmtViews(n: Long): String = if (n < 0) "" else fmtCount(n) + " مشاهدة"
 
+/** «9 معجبين», «41 معجبًا», «19 ألف معجب» — the like count the way YouTube writes it under the title. */
+fun fmtLikes(n: Long): String = when {
+    n <= 0L -> ""
+    n == 1L -> "معجب واحد"
+    n in 2..10 -> "$n معجبين"
+    n in 11..999 -> "$n معجبًا"
+    else -> fmtCount(n) + " معجب"
+}
+
 fun metaLine(views: Long, published: Long, whenText: String): String =
     listOf(fmtViews(views), fmtWhen(published, whenText)).filter { it.isNotBlank() }.joinToString(" · ")
 

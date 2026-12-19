@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -22,6 +23,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -59,6 +63,7 @@ fun WatchScreen(landscape: Boolean) {
     var comments by remember(vid.url) { mutableStateOf<Repo.Comments?>(null) }
     var showAllComments by remember(vid.url) { mutableStateOf(false) }
     var showDescription by remember(vid.url) { mutableStateOf(false) }
+    var showMenu by remember(vid.url) { mutableStateOf(false) }
 
     androidx.compose.runtime.DisposableEffect(Unit) {
         onDispose { releaseOrientation(context) }
@@ -114,13 +119,16 @@ fun WatchScreen(landscape: Boolean) {
                     ) {
                         Text(vid.title, style = G.t(19, FontWeight.Bold, line = 1.4f), modifier = Modifier.clickable { showDescription = true })
                         Spacer(Modifier.height(6.dp))
+                        // like YouTube: channel · likes · views · when · more
                         Text(
                             listOf(
+                                i?.uploaderName ?: vid.channel,
+                                fmtLikes(i?.likeCount ?: -1),
                                 fmtViews(i?.viewCount ?: vid.views),
                                 fmtWhen(i?.let { Vid.from(it).published } ?: vid.published, i?.textualUploadDate ?: vid.whenText),
                                 "...المزيد"
                             ).filter { it.isNotBlank() }.joinToString(" · "),
-                            style = G.t(14, color = G.muted),
+                            style = G.t(14, color = G.muted), maxLines = 2, overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.clickable { showDescription = true }
                         )
                         val playError = Players.mainError.value
@@ -131,35 +139,51 @@ fun WatchScreen(landscape: Boolean) {
                                 style = G.t(13, color = Color(0xFFFF9C9C))
                             )
                         }
-                        Spacer(Modifier.height(16.dp))
-                        ChannelRow(vid, info)
                         Spacer(Modifier.height(14.dp))
-                        ActionPills(vid, info)
-                        Spacer(Modifier.height(12.dp))
+                        ActionRow(vid, info, onMenu = { showMenu = true })
+                        Spacer(Modifier.height(10.dp))
                     }
                 }
                 item(key = "comments") {
+                    // like YouTube: swipe sideways through the first few comments; dots show which one
                     val c = comments
-                    Column(
-                        Modifier.padding(horizontal = 16.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(G.surface)
-                            .clickable { showAllComments = true }.padding(horizontal = 14.dp, vertical = 12.dp)
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text("التعليقات", style = G.t(16, FontWeight.Bold, line = 1.2f))
-                            if (c != null && c.count > 0) {
-                                Spacer(Modifier.width(8.dp))
-                                Text(fmtCount(c.count.toLong()), style = G.t(14, color = G.muted, line = 1.2f))
+                    val top = c?.items?.take(5) ?: emptyList()
+                    androidx.compose.runtime.key(vid.url) {
+                        val pager = rememberPagerState { top.size }
+                        Column(
+                            Modifier.padding(horizontal = 16.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(G.surface)
+                                .clickable { showAllComments = true }.padding(vertical = 12.dp)
+                        ) {
+                            Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text("التعليقات", style = G.t(16, FontWeight.Bold, line = 1.2f))
+                                if (c != null && c.count > 0) {
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(fmtCount(c.count.toLong()), style = G.t(14, color = G.muted, line = 1.2f))
+                                }
+                                Spacer(Modifier.weight(1f))
+                                if (top.size > 1) PagerDots(top.size, pager.currentPage)
                             }
-                        }
-                        Spacer(Modifier.height(10.dp))
-                        val first = c?.items?.firstOrNull()
-                        when {
-                            c == null -> Text("بنحمّل التعليقات…", style = G.t(13, color = G.muted))
-                            first == null -> Text("مفيش تعليقات", style = G.t(13, color = G.muted))
-                            else -> Row(verticalAlignment = Alignment.CenterVertically) {
-                                Avatar(first.avatar, first.author, 28.dp)
-                                Spacer(Modifier.width(10.dp))
-                                Text(first.text, style = G.t(14, color = G.text, line = 1.35f), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            Spacer(Modifier.height(10.dp))
+                            when {
+                                c == null -> Text("بنحمّل التعليقات…", style = G.t(13, color = G.muted), modifier = Modifier.padding(horizontal = 14.dp))
+                                top.isEmpty() -> Text("مفيش تعليقات", style = G.t(13, color = G.muted), modifier = Modifier.padding(horizontal = 14.dp))
+                                else -> HorizontalPager(
+                                    state = pager,
+                                    contentPadding = PaddingValues(horizontal = 14.dp),
+                                    pageSpacing = 14.dp,
+                                    verticalAlignment = Alignment.Top,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) { p ->
+                                    val cm = top[p]
+                                    Row(
+                                        Modifier.fillMaxWidth().clickable { showAllComments = true },
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Avatar(cm.avatar, cm.author, 28.dp)
+                                        Spacer(Modifier.width(10.dp))
+                                        Text(cm.text, style = G.t(14, color = G.text, line = 1.35f), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                    }
+                                }
                             }
                         }
                     }
@@ -168,7 +192,7 @@ fun WatchScreen(landscape: Boolean) {
                 val related = info?.relatedItems?.filterIsInstance<StreamInfoItem>()?.map { Vid.from(it) }?.filter(Repo::isClean) ?: emptyList()
                 val (rShorts, rVids) = related.uniq().partition { it.isShort }
                 items(rVids.take(4), key = { "r:" + it.url }) { r -> VideoCard(r) }
-                if (rShorts.size >= 2) item(key = "rshorts") { ShortsGrid(rShorts.take(4)) }
+                if (rShorts.size >= 2) item(key = "rshorts") { ShortsRow(rShorts.take(12)) }
                 items(rVids.drop(4), key = { "r:" + it.url }) { r -> VideoCard(r) }
                 if (info == null && error == null) items(3) { Box(Modifier.padding(horizontal = 12.dp)) { RelatedSkeleton() } }
             }
@@ -176,6 +200,7 @@ fun WatchScreen(landscape: Boolean) {
             if (showAllComments) CommentsPanel(vid.url, comments) { showAllComments = false }
             }
         }
+        if (showMenu) WatchMenu(vid, onDescription = { showDescription = true }) { showMenu = false }
     }
 }
 
@@ -338,37 +363,119 @@ private fun ChannelRow(vid: Vid, info: StreamInfo?) {
     }
 }
 
+/**
+ * YouTube's single row under the title: channel picture + subscribe, then icons only —
+ * like · dislike · share · download · ⋯ (save, «بدون موسيقى» and the description live in ⋯).
+ */
 @Composable
-private fun ActionPills(vid: Vid, info: StreamInfo?) {
+private fun ActionRow(vid: Vid, info: StreamInfo?, onMenu: () -> Unit) {
     val context = LocalContext.current
+    val channelUrl = info?.uploaderUrl ?: vid.channelUrl
+    val ch = Channel(channelUrl, info?.uploaderName ?: vid.channel, info?.let { Vid.smallest(it.uploaderAvatars) } ?: vid.avatar)
+    val subscribed = Store.isSubscribed(channelUrl)
     val liked = Store.liked.contains(vid.url)
-    val saved = Store.isSaved(vid.url)
-    val noMusic by Store.noMusic
-    data class P(val path: String, val label: String, val on: Boolean, val tap: () -> Unit)
-    val dl = com.ali.mushahad.next.data.Downloads.anyFor(vid.url)
-    val pills = listOf(
-        P(Ic.MUSIC_OFF, "بدون موسيقى", noMusic) { Store.setNoMusic(context, !noMusic) },
-        P(Ic.LIKE, info?.likeCount?.takeIf { it >= 0 }?.let { fmtCount(it) } ?: "أعجبني", liked) { if (!liked) com.ali.mushahad.next.data.Taste.liked(vid); Store.toggleLike(vid.url) },
-        P(Ic.DOWNLOAD, when (dl?.state) { "done" -> "متنزّل"; null -> "تنزيل"; "failed" -> "تنزيل"; else -> "بيتنزّل ${((dl?.progress ?: 0f) * 100).toInt()}%" }, dl?.state == "done") {
-            if (dl?.state == "done") AppState.downloadsOpen.value = true else AppState.downloadFor.value = vid
-        },
-        P(Ic.SHARE, "مشاركة", false) {
+    val disliked = Store.disliked.contains(vid.url)
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Avatar(ch.avatar, ch.name, 36.dp, Modifier.clip(CircleShape).clickable(onClickLabel = ch.name) { openChannel(ch) })
+        Spacer(Modifier.width(8.dp))
+        Text(
+            if (subscribed) "مشترك" else "اشترك",
+            style = G.t(14, FontWeight.Medium, if (subscribed) G.text else Color.Black, 1.2f), maxLines = 1,
+            modifier = Modifier.clip(RoundedCornerShape(18.dp))
+                .background(if (subscribed) G.surface2 else Color.White)
+                .clickable { if (channelUrl.isNotBlank()) Store.toggleSubscription(ch) }
+                .padding(horizontal = 14.dp, vertical = 8.dp)
+        )
+        Spacer(Modifier.weight(1f))
+        IconBtn(Ic.LIKE, "أعجبني", G.text, 42.dp, 23.dp, filled = liked) {
+            if (!liked) com.ali.mushahad.next.data.Taste.liked(vid)
+            Store.toggleLike(vid.url)
+        }
+        IconBtn(Ic.DISLIKE, "لم يعجبني", G.text, 42.dp, 23.dp, filled = disliked) { Store.toggleDislike(vid) }
+        IconBtn(Ic.SHARE, "مشاركة", G.text, 42.dp, 23.dp) {
             context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, vid.title + "\n" + vid.url), "مشاركة"))
+        }
+        DownloadButton(vid)
+        IconBtn(Ic.MORE_H, "خيارات أخرى", G.text, 42.dp, 24.dp, onClick = onMenu)
+    }
+}
+
+/** Download as one icon: a ring fills up while it downloads, a ✓ when it's on the phone. */
+@Composable
+private fun DownloadButton(vid: Vid) {
+    val dl = com.ali.mushahad.next.data.Downloads.anyFor(vid.url)
+    val state = dl?.state
+    val done = state == "done"
+    val busy = state != null && state != "done" && state != "failed"
+    Box(
+        Modifier.size(42.dp).clip(CircleShape).clickable(onClickLabel = if (done) "متنزّل" else "تنزيل") {
+            if (done) AppState.downloadsOpen.value = true else AppState.downloadFor.value = vid
         },
-        P(Ic.SAVE, if (saved || Store.playlists.any { p -> p.items.any { it.url == vid.url } }) "محفوظ" else "حفظ",
-            saved || Store.playlists.any { p -> p.items.any { it.url == vid.url } }) { AppState.addToPlaylist.value = vid }
-    )
-    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        items(pills) { p ->
-            Row(
-                Modifier.height(38.dp).clip(RoundedCornerShape(19.dp)).background(G.surface2)
-                    .clickable(onClick = p.tap).padding(horizontal = 14.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(Ic.of(p.path, filled = p.on && p.path != Ic.MUSIC_OFF && p.path != Ic.DOWNLOAD), null, tint = G.text, modifier = Modifier.size(20.dp))
-                Spacer(Modifier.width(7.dp))
-                Text(p.label, style = G.t(14, FontWeight.Medium, G.text, 1.2f))
+        contentAlignment = Alignment.Center
+    ) {
+        when {
+            done -> Icon(Ic.of(Ic.CHECK), "متنزّل", tint = G.text, modifier = Modifier.size(23.dp))
+            busy -> {
+                CircularProgressIndicator(
+                    progress = { dl?.progress ?: 0f }, modifier = Modifier.size(30.dp),
+                    color = G.text, strokeWidth = 2.dp, trackColor = G.surface2
+                )
+                Icon(Ic.of(Ic.DOWNLOAD), "بيتنزّل", tint = G.text, modifier = Modifier.size(15.dp))
             }
+            else -> Icon(Ic.of(Ic.DOWNLOAD), "تنزيل", tint = G.text, modifier = Modifier.size(23.dp))
+        }
+    }
+}
+
+/** ⋯ under the video: what didn't fit in the row. */
+@Composable
+private fun WatchMenu(vid: Vid, onDescription: () -> Unit, onClose: () -> Unit) {
+    val context = LocalContext.current
+    val noMusic by Store.noMusic
+    val inList = Store.isSaved(vid.url) || Store.playlists.any { p -> p.items.any { it.url == vid.url } }
+    androidx.activity.compose.BackHandler(onBack = onClose)
+    Box(Modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxSize().background(Color(0x80000000)).clickable(onClick = onClose))
+        Column(
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                .clip(RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp)).background(Color(0xF2212121))
+                .swallowTouches().navigationBarsPadding().padding(top = 8.dp, bottom = 12.dp, start = 8.dp, end = 8.dp)
+        ) {
+            Box(Modifier.align(Alignment.CenterHorizontally).width(36.dp).height(4.dp).clip(RoundedCornerShape(2.dp)).background(G.muted))
+            Spacer(Modifier.height(8.dp))
+            MenuRow(Ic.SAVE, if (inList) "محفوظ (غيّر القوايم)" else "حفظ", filled = inList) {
+                onClose(); AppState.addToPlaylist.value = vid
+            }
+            // stays open so you see it switch
+            MenuRow(Ic.MUSIC_OFF, if (noMusic) "بدون موسيقى · مفعّل" else "بدون موسيقى · متوقف", highlight = noMusic) {
+                Store.setNoMusic(context, !noMusic)
+            }
+            MenuRow(Ic.MENU, "الوصف") { onClose(); onDescription() }
+        }
+    }
+}
+
+@Composable
+private fun MenuRow(path: String, label: String, filled: Boolean = false, highlight: Boolean = false, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 13.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(Ic.of(path, filled = filled), null, tint = if (highlight) G.accent else G.text, modifier = Modifier.size(21.dp))
+        Spacer(Modifier.width(16.dp))
+        Text(label, style = G.t(15, if (highlight) FontWeight.SemiBold else FontWeight.Normal, G.text))
+    }
+}
+
+/** The little dots over the comments card; the current one is a longer pill. */
+@Composable
+private fun PagerDots(count: Int, current: Int) {
+    Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+        repeat(count) { i ->
+            Box(
+                Modifier.height(5.dp).width(if (i == current) 14.dp else 5.dp).clip(RoundedCornerShape(3.dp))
+                    .background(if (i == current) G.text else G.muted.copy(alpha = 0.5f))
+            )
         }
     }
 }
