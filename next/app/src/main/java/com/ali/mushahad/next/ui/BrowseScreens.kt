@@ -160,26 +160,53 @@ fun SubscriptionsScreen() {
 
 /** «مباشر»: live streams going on now. */
 @Composable
-fun LiveScreen() {
-    val list by AppState.liveList
-    LaunchedEffect(Unit) {
-        if (AppState.liveList.value == null) {
-            AppState.liveList.value = try { Repo.live() } catch (_: Exception) { emptyList() }
-        }
+fun LiveScreen() = VideoListTab(AppState.liveList, "مفيش بث مباشر دلوقتي") { Repo.live() }
+
+/** «موسيقى»: what's trending in music in Egypt (♪ next to the time, like YouTube). */
+@Composable
+fun MusicScreen() = VideoListTab(AppState.musicList, "معرفناش نجيب الموسيقى دلوقتي", music = true) {
+    Repo.kiosk("trending_music")
+}
+
+/** «بودكاست»: trending podcast episodes. */
+@Composable
+fun PodcastsScreen() = VideoListTab(AppState.podcastList, "معرفناش نجيب البودكاست دلوقتي", header = "حلقات بودكاست رائجة") {
+    Repo.kiosk("trending_podcasts_episodes")
+}
+
+/**
+ * A tab that is one list of big video cards. It loads once per session (kept in [state]);
+ * «تحديث» clears it, which loads it again.
+ */
+@Composable
+private fun VideoListTab(
+    state: androidx.compose.runtime.MutableState<List<Vid>?>,
+    emptyTitle: String,
+    header: String? = null,
+    music: Boolean = false,
+    load: suspend () -> List<Vid>
+) {
+    val list by state
+    // keyed on «is it empty» so «تحديث» (which sets it back to null) loads again
+    LaunchedEffect(list == null) {
+        if (state.value == null) state.value = try { load() } catch (_: Exception) { emptyList() }
     }
     val l = list
     when {
         l == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = G.text) }
         l.isEmpty() -> Column(Modifier.fillMaxSize().padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-            Text("مفيش بث مباشر دلوقتي", style = G.t(16, FontWeight.Medium))
+            Text(emptyTitle, style = G.t(16, FontWeight.Medium))
             Spacer(Modifier.height(8.dp))
             Text("جرّب تاني بعد شوية", style = G.t(14, color = G.muted))
             Spacer(Modifier.height(16.dp))
             Text("تحديث", style = G.t(14, FontWeight.Medium, G.accentInk, 1.2f),
-                modifier = Modifier.clip(RoundedCornerShape(18.dp)).background(G.text).clickable { AppState.liveList.value = null }.padding(horizontal = 20.dp, vertical = 9.dp))
+                modifier = Modifier.clip(RoundedCornerShape(18.dp)).background(G.text).clickable { state.value = null }.padding(horizontal = 20.dp, vertical = 9.dp))
         }
         else -> LazyColumn(contentPadding = PaddingValues(top = 8.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
-            items(l.uniq(), key = { "l:" + it.url }) { v -> VideoCard(v) }
+            if (header != null) item(key = "header") {
+                Text(header, style = G.t(20, FontWeight.Bold, line = 1.2f), modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+            }
+            items(l.uniq(), key = { "l:" + it.url }) { v -> VideoCard(v, music = music) }
         }
     }
 }

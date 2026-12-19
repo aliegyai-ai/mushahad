@@ -334,7 +334,8 @@ fun VideoCard(
     previewPlayer: androidx.media3.exoplayer.ExoPlayer? = null,
     attached: Boolean = previewing,
     muted: Boolean = true,
-    onToggleMute: () -> Unit = {}
+    onToggleMute: () -> Unit = {},
+    music: Boolean = false
 ) {
     val liked = Store.liked.contains(vid.url)
     val saved = Store.isSaved(vid.url)
@@ -353,7 +354,7 @@ fun VideoCard(
                     }
                 }
             }
-            DurationBadge(vid.duration, vid.isLive)
+            DurationBadge(vid.duration, vid.isLive, music)
         }
         Column(Modifier.padding(start = 16.dp, end = 4.dp, top = 12.dp, bottom = 6.dp)) {
             Text(

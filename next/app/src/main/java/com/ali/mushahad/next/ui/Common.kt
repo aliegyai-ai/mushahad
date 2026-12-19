@@ -70,8 +70,8 @@ fun IconBtn(path: String, desc: String, tint: Color = G.text, size: Dp = 42.dp, 
 }
 
 @Composable
-fun BoxScope.DurationBadge(seconds: Long, live: Boolean) {
-    val label = if (live) "مباشر" else if (seconds > 0) fmtDuration(seconds) else return
+fun BoxScope.DurationBadge(seconds: Long, live: Boolean, music: Boolean = false) {
+    val label = if (live) "مباشر" else if (seconds > 0) fmtDuration(seconds) + (if (music) " ♪" else "") else return
     Text(
         label,
         style = G.t(13, FontWeight.Medium, Color.White, 1.2f),

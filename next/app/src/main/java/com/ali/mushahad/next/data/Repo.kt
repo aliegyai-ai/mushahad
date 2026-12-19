@@ -86,6 +86,23 @@ object Repo {
         return out.distinctBy { it.url }
     }
 
+    /**
+     * «موسيقى» and «بودكاست» tabs: YouTube's own trending lists for Egypt
+     * (kiosks `trending_music`, `trending_podcasts_episodes`), Shorts left out.
+     */
+    suspend fun kiosk(id: String): List<Vid> = withContext(Dispatchers.IO) {
+        val ex = yt.kioskList.getExtractorById(id, null)
+        ex.fetchPage()
+        val first = ex.initialPage
+        val items = first.items.filterIsInstance<StreamInfoItem>().toMutableList()
+        // one more page when the first is short, so the tab has enough to scroll
+        val next = first.nextPage
+        if (next != null && items.size < 40) {
+            try { items += ex.getPage(next).items.filterIsInstance<StreamInfoItem>() } catch (_: Exception) { }
+        }
+        clean(items.map { Vid.from(it) }.filter { !it.isShort }).distinctBy { it.url }
+    }
+
     suspend fun channelVideos(channel: Channel): List<Vid> = withContext(Dispatchers.IO) {
         val id = yt.channelLHFactory.getId(channel.url)
         val handler = yt.channelTabLHFactory.fromQuery(id, listOf(ChannelTabs.VIDEOS), "")

@@ -106,7 +106,7 @@ fun MushahadApp(landscape: MutableState<Boolean>) {
 
     Box(Modifier.fillMaxSize().background(G.bg)) {
         Column(Modifier.fillMaxSize()) {
-            if (tab == Tab.HOME || tab == Tab.SUBS || tab == Tab.LIVE || tab == Tab.MORE) TopHeader(tab)
+            if (TOP_TABS.any { it.first == tab }) TopHeader(tab)
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 // tabs cross-fade instead of jumping
                 AnimatedContent(
@@ -118,7 +118,9 @@ fun MushahadApp(landscape: MutableState<Boolean>) {
                         Tab.HOME -> HomeScreen()
                         Tab.SHORTS -> ShortsScreen()
                         Tab.SUBS -> SubscriptionsScreen()
+                        Tab.MUSIC -> MusicScreen()
                         Tab.LIVE -> LiveScreen()
+                        Tab.PODCASTS -> PodcastsScreen()
                         Tab.MORE -> MoreScreen()
                         Tab.YOU -> YouScreen()
                     }
@@ -195,8 +197,7 @@ private fun TopHeader(current: Tab) {
             IconBtn(Ic.BELL, "الإشعارات", G.text, 48.dp, 25.dp) { goTab(Tab.SUBS) }
             IconBtn(Ic.SEARCH, "بحث", G.text, 48.dp, 25.dp) { AppState.searchOpen.value = true }
         }
-        val tabs = listOf(Tab.HOME to "الصفحة الرئيسية", Tab.SUBS to "الاشتراكات", Tab.LIVE to "مباشر", Tab.MORE to "المزيد")
-        LiquidTabs(tabs, current)
+        LiquidTabs(TOP_TABS, current)
     }
 }
 
@@ -358,7 +359,7 @@ private fun BottomBar(current: Tab) {
             verticalAlignment = Alignment.CenterVertically
         ) {
             items.forEach { (t, label, path) ->
-                val active = t == current || (t == Tab.HOME && (current == Tab.SUBS || current == Tab.LIVE || current == Tab.MORE))
+                val active = t == current || (t == Tab.HOME && TOP_TABS.any { it.first == current })
                 Box(
                     Modifier.weight(1f).height(52.dp).clickable(onClickLabel = label) { goTab(t) },
                     contentAlignment = Alignment.Center

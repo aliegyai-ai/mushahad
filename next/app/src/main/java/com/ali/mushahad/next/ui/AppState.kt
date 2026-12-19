@@ -4,7 +4,13 @@ import androidx.compose.runtime.mutableStateOf
 import com.ali.mushahad.next.data.FeedEntry
 import com.ali.mushahad.next.data.Vid
 
-enum class Tab { HOME, SHORTS, SUBS, LIVE, MORE, YOU }
+enum class Tab { HOME, SHORTS, SUBS, MUSIC, LIVE, PODCASTS, MORE, YOU }
+
+/** The text tabs under the top bar (YouTube's order); the bottom «الرئيسية» icon stays lit on all of them. */
+val TOP_TABS = listOf(
+    Tab.HOME to "الصفحة الرئيسية", Tab.SUBS to "الاشتراكات", Tab.MUSIC to "موسيقى",
+    Tab.LIVE to "مباشر", Tab.PODCASTS to "بودكاست", Tab.MORE to "المزيد"
+)
 
 /** Either one of your playlists (id) or a YouTube playlist (url). */
 data class PlaylistRef(val localId: String? = null, val remote: com.ali.mushahad.next.data.RemotePlaylist? = null)
@@ -58,6 +64,8 @@ object AppState {
     val homeEntries = mutableStateOf<List<FeedEntry>>(emptyList())
     val homeShorts = mutableStateOf<List<Vid>>(emptyList())
     val liveList = mutableStateOf<List<Vid>?>(null)
+    val musicList = mutableStateOf<List<Vid>?>(null)
+    val podcastList = mutableStateOf<List<Vid>?>(null)
     val homeLoading = mutableStateOf(false)
     val homeLoaded = mutableStateOf(false)
 
