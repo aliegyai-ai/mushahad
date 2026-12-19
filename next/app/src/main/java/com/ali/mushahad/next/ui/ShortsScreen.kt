@@ -245,7 +245,7 @@ fun ShortsScreen() {
                 ) {
                     val liked = Store.liked.contains(v.url)
                     ShortAction(Ic.HEART, if (current && likeCount >= 0) fmtCount(likeCount) else "إعجاب", liked, tintOn = G.red) {
-                        if (!liked) com.ali.mushahad.next.data.Taste.liked(v); Store.toggleLike(v.url)
+                        if (!liked) com.ali.mushahad.next.data.Taste.liked(v); Store.toggleLike(v.url, v)
                     }
                     val cc = if (current) comments?.count ?: -1 else -1
                     ShortAction(Ic.COMMENT, if (cc > 0) fmtCount(cc.toLong()) else "التعليقات") { sheet = "comments" }

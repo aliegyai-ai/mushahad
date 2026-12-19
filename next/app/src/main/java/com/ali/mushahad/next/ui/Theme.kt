@@ -109,5 +109,7 @@ object Ic {
     const val EDIT = "M4 20h4L19 9l-4-4L4 16zM14 6l4 4"
     const val PLUS = "M12 5v14M5 12h14"
     const val NEXT = "M5 5l10 7-10 7zM17 5h2.5v14H17z"
+    const val GAMING = "M7 8h10a5 5 0 0 1 5 5v1a3 3 0 0 1-5.5 1.7L15 14H9l-1.5 1.7A3 3 0 0 1 2 14v-1a5 5 0 0 1 5-5zM7 10.5v3M5.5 12h3M16 11h.01M18 13h.01"
+    const val MOVIE = "M4 4h16v16H4zM4 9h16M8 4l2 5M13 4l2 5"
     const val PREV = "M19 5L9 12l10 7zM4.5 5H7v14H4.5z"
 }

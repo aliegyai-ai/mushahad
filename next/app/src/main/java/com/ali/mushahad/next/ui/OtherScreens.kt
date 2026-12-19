@@ -134,31 +134,39 @@ private fun ChannelResult(ch: Channel) {
 
 // ------------------------------------------------------------------ You
 
+/** A page's own top bar (settings, library lists, «استكشف»): back, then the title. */
+@Composable
+fun PageTopBar(title: String, sub: String? = null, onBack: () -> Unit) {
+    Row(Modifier.statusBarsPadding().fillMaxWidth().padding(6.dp), verticalAlignment = Alignment.CenterVertically) {
+        IconBtn(Ic.BACK, "رجوع", G.text, 44.dp, 22.dp, onClick = onBack)
+        Column(Modifier.weight(1f).padding(start = 4.dp)) {
+            Text(title, style = G.t(20, FontWeight.Bold), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (!sub.isNullOrBlank()) Text(sub, style = G.t(12, color = G.muted))
+        }
+    }
+}
+
+/**
+ * «أنت», laid out like YouTube's: search and ⚙ at the top, who you are, your history in a row,
+ * your playlists, then «المكتبة» (liked, saved, downloads). The settings live on their own page now.
+ */
 @Composable
 fun YouScreen() {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    var importing by remember { mutableStateOf(false) }
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) {
-            importing = true
-            scope.launch {
-                try {
-                    val r = Repo.importFile(context, uri)
-                    Toast.makeText(context, "تم: ${r.subscriptions} قناة و ${r.history} فيديو من السجل", Toast.LENGTH_LONG).show()
-                    AppState.homeLoaded.value = false
-                } catch (e: Exception) {
-                    Toast.makeText(context, "الملف ده مش مناسب: ${e.message}", Toast.LENGTH_LONG).show()
-                }
-                importing = false
+    var crash by remember { mutableStateOf(java.io.File(context.filesDir, "last_crash.txt").takeIf { it.exists() }?.readText()) }
+    val likedList = remember(Store.liked.size) { Store.likedVideos() }
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
+        // search and settings on the left (YouTube's spot in Arabic)
+        item {
+            Row(Modifier.statusBarsPadding().fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Spacer(Modifier.weight(1f))
+                IconBtn(Ic.SEARCH, "بحث", G.text, 46.dp, 24.dp) { AppState.searchOpen.value = true }
+                IconBtn(Ic.SETTINGS, "الإعدادات", G.text, 46.dp, 24.dp) { AppState.settingsOpen.value = true }
             }
         }
-    }
-    var crash by remember { mutableStateOf(java.io.File(context.filesDir, "last_crash.txt").takeIf { it.exists() }?.readText()) }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
         crash?.let { text ->
             item {
-                Column(Modifier.statusBarsPadding().padding(12.dp).fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Color(0x33FF6B6B)).padding(14.dp)) {
+                Column(Modifier.padding(12.dp).fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Color(0x33FF6B6B)).padding(14.dp)) {
                     Text("التطبيق قفل فجأة آخر مرة", style = G.t(15, FontWeight.Bold))
                     Text("ابعت تفاصيل الخطأ علشان نصلّحه بسرعة.", style = G.t(12, color = G.text2))
                     Spacer(Modifier.height(10.dp))
@@ -178,49 +186,30 @@ fun YouScreen() {
             }
         }
         item {
-            Row(Modifier.statusBarsPadding().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                Avatar("", "ع", 60.dp)
-                Column(Modifier.padding(start = 12.dp)) {
-                    Text("أنت", style = G.t(20, FontWeight.Bold))
+            Row(Modifier.padding(horizontal = 14.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Avatar("", "ع", 64.dp)
+                Column(Modifier.padding(start = 14.dp)) {
+                    Text("أنت", style = G.t(24, FontWeight.Bold, line = 1.2f))
                     Text("من غير حساب جوجل · كل بياناتك على موبايلك", style = G.t(12, color = G.muted))
                 }
             }
         }
-        item {
-            Column(Modifier.padding(horizontal = 12.dp).fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(G.accentSoft).padding(16.dp)) {
-                Text("استيراد من مُشاهَد القديم", style = G.t(15, FontWeight.Bold))
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    "في مُشاهَد القديم: الإعدادات ← النسخ الاحتياطي والاستعادة ← تصدير قاعدة البيانات. وبعدين اختار الملف هنا، وهيتنقل اشتراكاتك وسجلك.",
-                    style = G.t(13, color = G.text2)
-                )
-                Spacer(Modifier.height(10.dp))
-                Text(
-                    if (importing) "بنستورد…" else "اختار الملف",
-                    style = G.t(13, FontWeight.Bold, G.accentInk, 1.2f),
-                    modifier = Modifier.clip(RoundedCornerShape(18.dp)).background(G.accent)
-                        .clickable(enabled = !importing) { picker.launch(arrayOf("application/zip", "application/json", "*/*")) }
-                        .padding(horizontal = 18.dp, vertical = 9.dp)
-                )
-            }
-        }
-        item {
-            val dls = com.ali.mushahad.next.data.Downloads.list
-            val running = dls.count { it.state == "running" || it.state == "queued" }
-            Row(
-                Modifier.padding(horizontal = 12.dp, vertical = 6.dp).fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(G.surface)
-                    .clickable { AppState.downloadsOpen.value = true }.padding(14.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(Ic.of(Ic.DOWNLOAD), null, tint = G.accent, modifier = Modifier.size(24.dp))
-                Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                    Text("التنزيلات", style = G.t(15, FontWeight.Bold))
-                    Text(
-                        if (running > 0) "بيتنزّل $running دلوقتي" else "${dls.count { it.state == "done" }} فيديو تتفرج عليه من غير نت",
-                        style = G.t(12, color = G.muted)
-                    )
+        // a fresh install: show how to bring things over from the old app (it's also in the settings)
+        if (Store.subscriptions.isEmpty() && Store.history.isEmpty()) item { Box(Modifier.padding(top = 8.dp)) { ImportCard() } }
+
+        if (Store.history.isNotEmpty()) {
+            item { Section("السجل", 0) { AppState.libraryOpen.value = "history" } }
+            item {
+                LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    items(Store.history.toList().uniq().take(20), key = { "h:" + it.url }) { v ->
+                        Column(Modifier.width(150.dp).clickable { openVideo(v) }) {
+                            Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(12.dp))) { Img(v.thumb, Modifier.fillMaxSize()) }
+                            Spacer(Modifier.height(6.dp))
+                            Text(v.title, style = G.t(12, FontWeight.SemiBold), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            Text(v.channel, style = G.t(11, color = G.muted), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
                 }
-                Icon(Ic.of(Ic.BACK), null, tint = G.muted, modifier = Modifier.size(18.dp).graphicsLayer { rotationZ = 180f })
             }
         }
         item { Section("قوايم التشغيل", Store.playlists.size) }
@@ -242,64 +231,167 @@ fun YouScreen() {
                 }
             }
         }
-        item { Section("السجل", Store.history.size) }
+        item { Section("المكتبة", 0) }
         item {
-            LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                items(Store.history.toList().uniq().take(20), key = { "h:" + it.url }) { v ->
-                    Column(Modifier.width(150.dp).clickable { openVideo(v) }) {
-                        Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(12.dp))) { Img(v.thumb, Modifier.fillMaxSize()) }
-                        Spacer(Modifier.height(6.dp))
-                        Text(v.title, style = G.t(12, FontWeight.SemiBold), maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    }
-                }
+            LibraryRow(likedList.firstOrNull()?.thumb, Ic.LIKE, "فيديوهات أعجبتك", "${likedList.size} فيديو") {
+                AppState.libraryOpen.value = "liked"
             }
         }
-        item { Section("المحفوظة", Store.saved.size) }
-        items(Store.saved.toList().uniq(), key = { "s:" + it.url }) { v -> Box(Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) { RelatedRow(v) } }
-        item { Section("التشغيل", 0) }
-        item { SettingSwitch("التشغيل في الخلفية", "الصوت يكمّل لما تقفل الشاشة أو تفتح تطبيق تاني، والتحكم من الإشعارات", Store.backgroundPlay.value) { Store.setBackgroundPlay(context, it) } }
-        item { SettingSwitch("صورة جوه صورة", "لما تخرج من التطبيق والفيديو شغال، يفضل في شباك صغير فوق أي حاجة", Store.pip.value) { Store.setPip(context, it) } }
         item {
-            var confirm by remember { mutableStateOf(false) }
-            Row(Modifier.fillMaxWidth().clickable { confirm = true }.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("امسح اللي التطبيق اتعلمه عني", style = G.t(14, FontWeight.SemiBold))
-                    Text("الاقتراحات ترجع تبدأ من الأول (اشتراكاتك وسجلك مش هيتمسحوا)", style = G.t(12, color = G.muted))
-                }
-                if (confirm) {
-                    Text("تأكيد", style = G.t(13, FontWeight.Bold, G.accentInk, 1.2f),
-                        modifier = Modifier.clip(RoundedCornerShape(14.dp)).background(Color(0xFFFF8A8A)).clickable {
-                            com.ali.mushahad.next.data.Taste.reset(); confirm = false
-                            android.widget.Toast.makeText(context, "اتمسح. الاقتراحات هتتعلّم من جديد", android.widget.Toast.LENGTH_SHORT).show()
-                        }.padding(horizontal = 12.dp, vertical = 6.dp))
-                }
+            LibraryRow(Store.saved.firstOrNull()?.thumb, Ic.SAVE, "المحفوظة", "${Store.saved.size} فيديو") {
+                AppState.libraryOpen.value = "saved"
             }
         }
-        item { SettingSwitch("دبلجة عربية تلقائية", "لو الفيديو مش عربي وليه دبلجة عربية على يوتيوب، يشتغل بالعربي على طول", Store.autoDub.value) { Store.setAutoDub(context, it) } }
-        item { SettingSwitch("ترجمة عربية لو مفيش دبلجة", "الفيديو اللي مش عربي ومالوش دبلجة تظهر عليه ترجمة عربية مكتوبة", Store.autoArSubs.value) { Store.setAutoArSubs(context, it) } }
-        item { SettingSwitch("تشغيل تلقائي", "لما الفيديو يخلص، اللي بعده يشتغل لوحده", Store.autoplay.value) { Store.setAutoplay(context, it) } }
         item {
-            val previewWifi by Store.previewOnWifiOnly
-            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("المعاينة التلقائية على الواي فاي بس", style = G.t(14, FontWeight.SemiBold))
-                    Text("علشان متصرفش من باقة الموبايل", style = G.t(12, color = G.muted))
+            val dls = com.ali.mushahad.next.data.Downloads.list
+            val running = dls.count { it.state == "running" || it.state == "queued" }
+            LibraryRow(
+                dls.firstOrNull { it.state == "done" }?.let { it.vid.thumb }, Ic.DOWNLOAD, "التنزيلات",
+                if (running > 0) "بيتنزّل $running دلوقتي" else "${dls.count { it.state == "done" }} فيديو تتفرج عليه من غير نت"
+            ) { AppState.downloadsOpen.value = true }
+        }
+    }
+}
+
+/** «استيراد من مُشاهَد القديم»: brings subscriptions and history over from the old app's backup file. */
+@Composable
+private fun ImportCard() {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var importing by remember { mutableStateOf(false) }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            importing = true
+            scope.launch {
+                try {
+                    val r = Repo.importFile(context, uri)
+                    Toast.makeText(context, "تم: ${r.subscriptions} قناة و ${r.history} فيديو من السجل", Toast.LENGTH_LONG).show()
+                    AppState.homeLoaded.value = false
+                } catch (e: Exception) {
+                    Toast.makeText(context, "الملف ده مش مناسب: ${e.message}", Toast.LENGTH_LONG).show()
                 }
-                Switch(
-                    checked = previewWifi, onCheckedChange = { Store.setPreviewOnWifiOnly(context, it) },
-                    colors = SwitchDefaults.colors(checkedThumbColor = G.accentInk, checkedTrackColor = G.accent)
+                importing = false
+            }
+        }
+    }
+    Column(Modifier.padding(horizontal = 12.dp).fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(G.accentSoft).padding(16.dp)) {
+        Text("استيراد من مُشاهَد القديم", style = G.t(15, FontWeight.Bold))
+        Spacer(Modifier.height(4.dp))
+        Text(
+            "في مُشاهَد القديم: الإعدادات ← النسخ الاحتياطي والاستعادة ← تصدير قاعدة البيانات. وبعدين اختار الملف هنا، وهيتنقل اشتراكاتك وسجلك.",
+            style = G.t(13, color = G.text2)
+        )
+        Spacer(Modifier.height(10.dp))
+        Text(
+            if (importing) "بنستورد…" else "اختار الملف",
+            style = G.t(13, FontWeight.Bold, G.accentInk, 1.2f),
+            modifier = Modifier.clip(RoundedCornerShape(18.dp)).background(G.accent)
+                .clickable(enabled = !importing) { picker.launch(arrayOf("application/zip", "application/json", "*/*")) }
+                .padding(horizontal = 18.dp, vertical = 9.dp)
+        )
+    }
+}
+
+/** One line of «المكتبة»: a picture (or an icon), the name and a count, like YouTube's library rows. */
+@Composable
+private fun LibraryRow(thumb: String?, icon: String, title: String, sub: String, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.width(112.dp).aspectRatio(16f / 9f).clip(RoundedCornerShape(10.dp)).background(G.surface2), contentAlignment = Alignment.Center) {
+            if (!thumb.isNullOrBlank()) Img(thumb, Modifier.fillMaxSize())
+            else Icon(Ic.of(icon), null, tint = G.text, modifier = Modifier.size(26.dp))
+        }
+        Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+            Text(title, style = G.t(15, FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(sub, style = G.t(12, color = G.muted), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        Icon(Ic.of(Ic.BACK), null, tint = G.muted, modifier = Modifier.size(18.dp).graphicsLayer { rotationZ = 180f })
+    }
+}
+
+/** A list from your library on its own page: «السجل», «فيديوهات أعجبتك» or «المحفوظة», with «تشغيل الكل». */
+@Composable
+fun LibraryListScreen(kind: String) {
+    val (title, list) = when (kind) {
+        "liked" -> "فيديوهات أعجبتك" to Store.likedVideos()
+        "saved" -> "المحفوظة" to Store.saved.toList()
+        else -> "السجل" to Store.history.toList()
+    }
+    val vids = list.uniq()
+    Column(Modifier.fillMaxSize().background(G.bg).swallowTouches()) {
+        PageTopBar(title, "${vids.size} فيديو") { AppState.libraryOpen.value = null }
+        if (vids.isEmpty()) {
+            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                Text(
+                    when (kind) { "liked" -> "لسه معجبتش بأي فيديو"; "saved" -> "مفيش فيديوهات محفوظة"; else -> "السجل فاضي" },
+                    style = G.t(15, FontWeight.Medium, color = G.muted)
                 )
+            }
+        } else {
+            LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 100.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                item(key = "play") {
+                    Text(
+                        "▶  تشغيل الكل", style = G.t(14, FontWeight.Bold, G.accentInk, 1.2f),
+                        modifier = Modifier.padding(top = 4.dp, bottom = 4.dp).clip(RoundedCornerShape(18.dp)).background(G.accent)
+                            .clickable { AppState.libraryOpen.value = null; playQueue(vids, 0, title) }
+                            .padding(horizontal = 18.dp, vertical = 9.dp)
+                    )
+                }
+                items(vids, key = { "lib:" + it.url }) { v -> RelatedRow(v) }
             }
         }
     }
 }
 
+/** «الإعدادات» on its own page (YouTube keeps them behind the ⚙ on «أنت»). */
 @Composable
-private fun Section(title: String, count: Int) {
-    Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = 18.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(title, style = G.t(16, FontWeight.Bold))
+fun SettingsScreen() {
+    val context = LocalContext.current
+    Column(Modifier.fillMaxSize().background(G.bg).swallowTouches()) {
+        PageTopBar("الإعدادات") { AppState.settingsOpen.value = false }
+        LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 32.dp)) {
+            item { Section("التشغيل", 0) }
+            item { SettingSwitch("التشغيل في الخلفية", "الصوت يكمّل لما تقفل الشاشة أو تفتح تطبيق تاني، والتحكم من الإشعارات", Store.backgroundPlay.value) { Store.setBackgroundPlay(context, it) } }
+            item { SettingSwitch("صورة جوه صورة", "لما تخرج من التطبيق والفيديو شغال، يفضل في شباك صغير فوق أي حاجة", Store.pip.value) { Store.setPip(context, it) } }
+            item { SettingSwitch("تشغيل تلقائي", "لما الفيديو يخلص، اللي بعده يشتغل لوحده", Store.autoplay.value) { Store.setAutoplay(context, it) } }
+            item { SettingSwitch("المعاينة التلقائية على الواي فاي بس", "علشان متصرفش من باقة الموبايل", Store.previewOnWifiOnly.value) { Store.setPreviewOnWifiOnly(context, it) } }
+            item { Section("اللغة", 0) }
+            item { SettingSwitch("دبلجة عربية تلقائية", "لو الفيديو مش عربي وليه دبلجة عربية على يوتيوب، يشتغل بالعربي على طول", Store.autoDub.value) { Store.setAutoDub(context, it) } }
+            item { SettingSwitch("ترجمة عربية لو مفيش دبلجة", "الفيديو اللي مش عربي ومالوش دبلجة تظهر عليه ترجمة عربية مكتوبة", Store.autoArSubs.value) { Store.setAutoArSubs(context, it) } }
+            item { Section("الاقتراحات", 0) }
+            item {
+                var confirm by remember { mutableStateOf(false) }
+                Row(Modifier.fillMaxWidth().clickable { confirm = true }.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("امسح اللي التطبيق اتعلمه عني", style = G.t(14, FontWeight.SemiBold))
+                        Text("الاقتراحات ترجع تبدأ من الأول (اشتراكاتك وسجلك مش هيتمسحوا)", style = G.t(12, color = G.muted))
+                    }
+                    if (confirm) {
+                        Text("تأكيد", style = G.t(13, FontWeight.Bold, G.accentInk, 1.2f),
+                            modifier = Modifier.clip(RoundedCornerShape(14.dp)).background(Color(0xFFFF8A8A)).clickable {
+                                com.ali.mushahad.next.data.Taste.reset(); confirm = false
+                                Toast.makeText(context, "اتمسح. الاقتراحات هتتعلّم من جديد", Toast.LENGTH_SHORT).show()
+                            }.padding(horizontal = 12.dp, vertical = 6.dp))
+                    }
+                }
+            }
+            item { Section("بياناتك", 0) }
+            item { ImportCard() }
+        }
+    }
+}
+
+/** A section title; with [onClick] it gets YouTube's little arrow and opens the full list. */
+@Composable
+private fun Section(title: String, count: Int, onClick: (() -> Unit)? = null) {
+    Row(
+        Modifier.fillMaxWidth().then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .padding(start = 14.dp, end = 14.dp, top = 18.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(title, style = G.t(18, FontWeight.Bold, line = 1.2f))
         Spacer(Modifier.width(8.dp))
         if (count > 0) Text(fmtCount(count.toLong()), style = G.t(12, color = G.muted))
+        if (onClick != null) Icon(Ic.of(Ic.BACK), null, tint = G.text, modifier = Modifier.size(18.dp).graphicsLayer { rotationZ = 180f })
     }
 }
 

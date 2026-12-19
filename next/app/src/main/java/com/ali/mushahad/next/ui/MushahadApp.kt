@@ -79,7 +79,10 @@ fun MushahadApp(landscape: MutableState<Boolean>) {
     val dlFor by AppState.downloadFor
     val dlList by AppState.downloadList
     val downloadsOpen by AppState.downloadsOpen
-    BackHandler(enabled = playerMenu || addTo != null || dlFor != null || dlList != null || sheetFor != null || watchOpen || downloadsOpen || playlistOpen != null || channelOpen != null || searchOpen || tab != Tab.HOME) {
+    val settingsOpen by AppState.settingsOpen
+    val libraryOpen by AppState.libraryOpen
+    val exploreOpen by AppState.exploreOpen
+    BackHandler(enabled = playerMenu || addTo != null || dlFor != null || dlList != null || sheetFor != null || watchOpen || settingsOpen || libraryOpen != null || exploreOpen != null || downloadsOpen || playlistOpen != null || channelOpen != null || searchOpen || tab != Tab.HOME) {
         when {
             playerMenu -> AppState.playerMenu.value = false
             addTo != null -> AppState.addToPlaylist.value = null
@@ -87,6 +90,9 @@ fun MushahadApp(landscape: MutableState<Boolean>) {
             dlList != null -> AppState.downloadList.value = null
             sheetFor != null -> AppState.sheetFor.value = null
             watchOpen -> AppState.watchOpen.value = false
+            settingsOpen -> AppState.settingsOpen.value = false
+            libraryOpen != null -> AppState.libraryOpen.value = null
+            exploreOpen != null -> AppState.exploreOpen.value = null
             downloadsOpen -> AppState.downloadsOpen.value = false
             playlistOpen != null -> AppState.playlistOpen.value = null
             channelOpen != null -> AppState.channelOpen.value = null
@@ -106,7 +112,10 @@ fun MushahadApp(landscape: MutableState<Boolean>) {
 
     Box(Modifier.fillMaxSize().background(G.bg)) {
         Column(Modifier.fillMaxSize()) {
-            if (TOP_TABS.any { it.first == tab }) TopHeader(tab)
+            // a page on top (channel, settings, a list…) brings its own top bar, like YouTube
+            val pageOpen = searchOpen || channelOpen != null || playlistOpen != null || downloadsOpen ||
+                settingsOpen || libraryOpen != null || exploreOpen != null
+            if (!pageOpen && TOP_TABS.any { it.first == tab }) TopHeader(tab)
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 // tabs cross-fade instead of jumping
                 AnimatedContent(
@@ -155,6 +164,30 @@ fun MushahadApp(landscape: MutableState<Boolean>) {
                     enter = fadeIn(tween(180)) + androidx.compose.animation.slideInHorizontally(tween(260)) { -it / 4 },
                     exit = fadeOut(tween(160)) + androidx.compose.animation.slideOutHorizontally(tween(200)) { -it / 4 }
                 ) { DownloadsScreen() }
+                // «استكشف» lists, your library lists and the settings page slide in the same way
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = exploreOpen != null,
+                    enter = fadeIn(tween(180)) + androidx.compose.animation.slideInHorizontally(tween(260)) { -it / 4 },
+                    exit = fadeOut(tween(160)) + androidx.compose.animation.slideOutHorizontally(tween(200)) { -it / 4 }
+                ) {
+                    var lastE by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(exploreOpen) }
+                    if (exploreOpen != null) lastE = exploreOpen
+                    lastE?.let { (title, id) -> androidx.compose.runtime.key(id) { ExploreScreen(title, id) } }
+                }
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = libraryOpen != null,
+                    enter = fadeIn(tween(180)) + androidx.compose.animation.slideInHorizontally(tween(260)) { -it / 4 },
+                    exit = fadeOut(tween(160)) + androidx.compose.animation.slideOutHorizontally(tween(200)) { -it / 4 }
+                ) {
+                    var lastL by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(libraryOpen) }
+                    if (libraryOpen != null) lastL = libraryOpen
+                    lastL?.let { androidx.compose.runtime.key(it) { LibraryListScreen(it) } }
+                }
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = settingsOpen,
+                    enter = fadeIn(tween(180)) + androidx.compose.animation.slideInHorizontally(tween(260)) { -it / 4 },
+                    exit = fadeOut(tween(160)) + androidx.compose.animation.slideOutHorizontally(tween(200)) { -it / 4 }
+                ) { SettingsScreen() }
             }
             if (!(watchOpen && isLandscape)) BottomBar(tab)
         }
@@ -340,6 +373,9 @@ private fun goTab(t: Tab) {
     AppState.channelOpen.value = null
     AppState.playlistOpen.value = null
     AppState.downloadsOpen.value = false
+    AppState.settingsOpen.value = false
+    AppState.libraryOpen.value = null
+    AppState.exploreOpen.value = null
 }
 
 /** Icons only, filled when selected — like YouTube. */

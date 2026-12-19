@@ -17,6 +17,8 @@ object Store {
     val history = mutableStateListOf<Vid>()
     val saved = mutableStateListOf<Vid>()
     val liked = mutableStateListOf<String>()
+    /** Title, picture… of liked videos, for the «فيديوهات أعجبتك» list (older likes only kept the link). */
+    private val likedInfo = HashMap<String, Vid>()
     /** 👎 videos: kept on the phone only (nothing is sent anywhere). */
     val disliked = mutableStateListOf<String>()
     val playlists = mutableStateListOf<Playlist>()
@@ -36,7 +38,11 @@ object Store {
         if (clean.size != subs.size) save("subscriptions.json", clean.map { it.toJson() })
         history.addAll(readArray("history.json").map { Vid.fromJson(it) })
         saved.addAll(readArray("saved.json").map { Vid.fromJson(it) })
-        liked.addAll(readArray("liked.json").map { it.optString("url") })
+        readArray("liked.json").forEach { o ->
+            val u = o.optString("url")
+            liked.add(u)
+            if (o.has("title")) likedInfo[u] = Vid.fromJson(o)
+        }
         disliked.addAll(readArray("disliked.json").map { it.optString("url") })
         playlists.addAll(readArray("playlists.json").map { Playlist.fromJson(it) })
         val prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
@@ -108,12 +114,22 @@ object Store {
 
     fun isSaved(url: String) = saved.any { it.url == url }
 
-    fun toggleLike(url: String) {
+    fun toggleLike(url: String, vid: Vid? = null) {
         if (!liked.remove(url)) {
             liked.add(url)
+            if (vid != null) likedInfo[url] = vid
             if (disliked.remove(url)) saveDisliked() // a like replaces a 👎
         }
-        save("liked.json", liked.map { org.json.JSONObject().put("url", it) })
+        saveLiked()
+    }
+
+    private fun saveLiked() = save("liked.json", liked.map { u -> likedInfo[u]?.toJson() ?: org.json.JSONObject().put("url", u) })
+
+    /** Liked videos, newest first. Old likes with no details are looked up in the history and saved lists. */
+    fun likedVideos(): List<Vid> {
+        val known = HashMap<String, Vid>()
+        (history + saved + playlists.flatMap { it.items }).forEach { if (it.url !in known) known[it.url] = it }
+        return liked.asReversed().mapNotNull { likedInfo[it] ?: known[it] }
     }
 
     /** 👎: replaces a like, and the suggestions learn from it (see [Taste.dislikedVideo]). */
@@ -122,7 +138,7 @@ object Store {
         disliked.add(vid.url)
         while (disliked.size > 2000) disliked.removeAt(0)
         saveDisliked()
-        if (liked.remove(vid.url)) save("liked.json", liked.map { org.json.JSONObject().put("url", it) })
+        if (liked.remove(vid.url)) saveLiked()
         Taste.dislikedVideo(vid)
     }
 

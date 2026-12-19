@@ -211,28 +211,63 @@ private fun VideoListTab(
     }
 }
 
-/** «المزيد»: shortcuts to your own stuff. */
+/** An «استكشف» list on its own page (e.g. «ألعاب فيديو»): YouTube's trending list for that kind. */
+@Composable
+fun ExploreScreen(title: String, kioskId: String) {
+    val state = remember(kioskId) { mutableStateOf<List<Vid>?>(null) }
+    Column(Modifier.fillMaxSize().background(G.bg).swallowTouches()) {
+        PageTopBar(title) { AppState.exploreOpen.value = null }
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            VideoListTab(state, "معرفناش نجيب «$title» دلوقتي") { Repo.kiosk(kioskId) }
+        }
+    }
+}
+
+/**
+ * «المزيد»: like YouTube's list — first «استكشف» (YouTube's trending lists we can show without an account),
+ * then shortcuts to your own stuff.
+ */
 @Composable
 fun MoreScreen() {
-    data class Row(val icon: String, val label: String, val go: () -> Unit)
-    val rows = listOf(
-        Row(Ic.HISTORY, "السجل") { AppState.tab.value = Tab.YOU },
-        Row(Ic.DOWNLOAD, "التنزيلات") { AppState.downloadsOpen.value = true },
-        Row(Ic.PLAYLIST, "قوايم التشغيل") { AppState.tab.value = Tab.YOU },
-        Row(Ic.SAVE, "المحفوظات") { AppState.tab.value = Tab.YOU },
-        Row(Ic.LIKE, "فيديوهات أعجبتك") { AppState.tab.value = Tab.YOU },
-        Row(Ic.SETTINGS, "الإعدادات") { AppState.tab.value = Tab.YOU }
+    // only the lists this version of the YouTube library actually has
+    val explore = remember {
+        listOf(Triple(Ic.GAMING, "ألعاب فيديو", "gaming"), Triple(Ic.MOVIE, "أفلام ومسلسلات", "movie"))
+            .mapNotNull { (icon, label, part) -> Repo.kioskId(part)?.let { id -> MoreItem(icon, label) { AppState.exploreOpen.value = label to id } } }
+    }
+    val mine = listOf(
+        MoreItem(Ic.HISTORY, "السجل") { AppState.libraryOpen.value = "history" },
+        MoreItem(Ic.DOWNLOAD, "التنزيلات") { AppState.downloadsOpen.value = true },
+        MoreItem(Ic.PLAYLIST, "قوايم التشغيل") { AppState.tab.value = Tab.YOU },
+        MoreItem(Ic.SAVE, "المحفوظة") { AppState.libraryOpen.value = "saved" },
+        MoreItem(Ic.LIKE, "فيديوهات أعجبتك") { AppState.libraryOpen.value = "liked" },
+        MoreItem(Ic.SETTINGS, "الإعدادات") { AppState.settingsOpen.value = true }
     )
-    Column(Modifier.fillMaxSize().padding(top = 6.dp)) {
-        rows.forEach { r ->
-            Row(
-                Modifier.fillMaxWidth().clickable { r.go() }.padding(horizontal = 16.dp, vertical = 17.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(Ic.of(r.icon), null, tint = G.text, modifier = Modifier.size(26.dp))
-                Spacer(Modifier.width(18.dp))
-                Text(r.label, style = G.t(18, color = G.text, line = 1.2f))
-            }
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 2.dp, bottom = 24.dp)) {
+        if (explore.isNotEmpty()) {
+            item { MoreTitle("استكشف") }
+            items(explore) { MoreLine(it) }
+            item { Box(Modifier.padding(vertical = 8.dp).fillMaxWidth().height(1.dp).background(G.line)) }
         }
+        item { MoreTitle("مكتبتك") }
+        items(mine) { MoreLine(it) }
+    }
+}
+
+private class MoreItem(val icon: String, val label: String, val go: () -> Unit)
+
+@Composable
+private fun MoreTitle(t: String) {
+    Text(t, style = G.t(18, FontWeight.Bold, line = 1.2f), modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 4.dp))
+}
+
+@Composable
+private fun MoreLine(r: MoreItem) {
+    Row(
+        Modifier.fillMaxWidth().clickable { r.go() }.padding(horizontal = 16.dp, vertical = 15.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(Ic.of(r.icon), null, tint = G.text, modifier = Modifier.size(26.dp))
+        Spacer(Modifier.width(18.dp))
+        Text(r.label, style = G.t(17, color = G.text, line = 1.2f))
     }
 }

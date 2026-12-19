@@ -475,7 +475,7 @@ fun VideoCard(
                 IconBtn(Ic.MORE_H, "خيارات أخرى", G.text, 44.dp, 24.dp) { AppState.sheetFor.value = vid }
             }
             Row(Modifier.fillMaxWidth().padding(start = 46.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconBtn(Ic.LIKE, "أعجبني", G.text, 44.dp, 24.dp, filled = liked) { Store.toggleLike(vid.url) }
+                IconBtn(Ic.LIKE, "أعجبني", G.text, 44.dp, 24.dp, filled = liked) { Store.toggleLike(vid.url, vid) }
                 IconBtn(Ic.COMMENT, "التعليقات", G.text, 44.dp, 24.dp) { openVideo(vid) }
                 IconBtn(Ic.SAVE, "حفظ", G.text, 44.dp, 24.dp, filled = saved) { Store.toggleSaved(vid) }
             }
@@ -690,7 +690,7 @@ private fun FloatingPreviewCard(
                     }
                     IconBtn(Ic.LIKE, "أعجبني", G.text, 40.dp, 21.dp, filled = liked) {
                         if (!liked) com.ali.mushahad.next.data.Taste.liked(vid)
-                        Store.toggleLike(vid.url)
+                        Store.toggleLike(vid.url, vid)
                     }
                     IconBtn(Ic.COMMENT, "التعليقات", G.text, 40.dp, 21.dp, onClick = onOpen)
                     IconBtn(Ic.SAVE, "حفظ", G.text, 40.dp, 21.dp, filled = saved) { Store.toggleSaved(vid) }

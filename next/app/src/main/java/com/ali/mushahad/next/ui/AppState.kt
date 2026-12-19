@@ -48,6 +48,15 @@ object AppState {
     /** Downloads page open. */
     val downloadsOpen = mutableStateOf(false)
 
+    /** Settings page open (the ⚙ on «أنت», or «الإعدادات» in «المزيد»). */
+    val settingsOpen = mutableStateOf(false)
+
+    /** A list page from your library: "history", "liked" or "saved" (null = closed). */
+    val libraryOpen = mutableStateOf<String?>(null)
+
+    /** An «استكشف» list from «المزيد»: its title and YouTube kiosk id (null = closed). */
+    val exploreOpen = mutableStateOf<Pair<String, String>?>(null)
+
     /** «قايمة جديدة» name box (from «أنت»). */
     val newPlaylist = mutableStateOf(false)
 

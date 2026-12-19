@@ -389,7 +389,7 @@ private fun ActionRow(vid: Vid, info: StreamInfo?, onMenu: () -> Unit) {
         Spacer(Modifier.weight(1f))
         IconBtn(Ic.LIKE, "أعجبني", G.text, 42.dp, 23.dp, filled = liked) {
             if (!liked) com.ali.mushahad.next.data.Taste.liked(vid)
-            Store.toggleLike(vid.url)
+            Store.toggleLike(vid.url, vid)
         }
         IconBtn(Ic.DISLIKE, "لم يعجبني", G.text, 42.dp, 23.dp, filled = disliked) { Store.toggleDislike(vid) }
         IconBtn(Ic.SHARE, "مشاركة", G.text, 42.dp, 23.dp) {

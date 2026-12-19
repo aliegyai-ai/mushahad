@@ -90,6 +90,11 @@ object Repo {
      * «موسيقى» and «بودكاست» tabs: YouTube's own trending lists for Egypt
      * (kiosks `trending_music`, `trending_podcasts_episodes`), Shorts left out.
      */
+    /** The id of the YouTube kiosk whose name contains [part] (e.g. "gaming"), if this library version has one. */
+    fun kioskId(part: String): String? = try {
+        yt.kioskList.availableKiosks.firstOrNull { it.contains(part, ignoreCase = true) }
+    } catch (_: Exception) { null }
+
     suspend fun kiosk(id: String): List<Vid> = withContext(Dispatchers.IO) {
         val ex = yt.kioskList.getExtractorById(id, null)
         ex.fetchPage()
