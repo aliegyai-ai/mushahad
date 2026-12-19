@@ -96,6 +96,51 @@ fun openVideo(vid: Vid) {
     AppState.searchOpen.value = false
 }
 
+/**
+ * «مش مهتم» ([channel] = false) or «مش عايز اقتراحات من القناة دي» ([channel] = true).
+ * On the home page the video turns into YouTube's little card with «تراجع» (and the channel's other
+ * videos leave the page); anywhere else a short message says it's done.
+ */
+fun hideFromHome(context: android.content.Context, v: Vid, channel: Boolean) {
+    // only one card at a time: the older one just goes away
+    dismissHidden()
+    val before = AppState.homeEntries.value
+    val score = com.ali.mushahad.next.data.Taste.channelScore(v.channelUrl)
+    if (channel) com.ali.mushahad.next.data.Taste.blockChannel(v.channelUrl) else com.ali.mushahad.next.data.Taste.notInterested(v)
+    if (before.none { it is FeedEntry.Video && it.vid.url == v.url }) {
+        android.widget.Toast.makeText(
+            context, if (channel) "مش هنقترح «${v.channel}» تاني" else "تمام، هنقلّل الفيديوهات اللي زي ده", android.widget.Toast.LENGTH_SHORT
+        ).show()
+        return
+    }
+    val key = Store.channelKey(v.channelUrl)
+    val sameChannel: (Vid) -> Boolean = { x -> channel && v.channelUrl.isNotBlank() && Store.channelKey(x.channelUrl) == key }
+    AppState.homeEntries.value = before.mapNotNull { e ->
+        when (e) {
+            // the tapped video stays: it's drawn as the «تراجع» card
+            is FeedEntry.Video -> if (e.vid.url != v.url && sameChannel(e.vid)) null else e
+            is FeedEntry.Shelf -> e.copy(vids = e.vids.filterNot(sameChannel)).takeIf { it.vids.isNotEmpty() }
+            is FeedEntry.Shorts -> e.copy(shorts = e.shorts.filterNot(sameChannel)).takeIf { it.shorts.isNotEmpty() }
+        }
+    }
+    AppState.hiddenNote.value = HiddenNote(v, channel, score, before)
+}
+
+/** «تراجع»: the channel / video counts like before, and the page comes back as it was. */
+fun undoHide() {
+    val n = AppState.hiddenNote.value ?: return
+    com.ali.mushahad.next.data.Taste.undo(n.vid, n.scoreBefore)
+    AppState.homeEntries.value = n.feedBefore
+    AppState.hiddenNote.value = null
+}
+
+/** ✕ on the card (or a newer one): the card goes, the choice stays. */
+fun dismissHidden() {
+    val n = AppState.hiddenNote.value ?: return
+    AppState.homeEntries.value = AppState.homeEntries.value.filterNot { it is FeedEntry.Video && it.vid.url == n.vid.url }
+    AppState.hiddenNote.value = null
+}
+
 /** Plays a list one video after another, starting at [start]. */
 fun playQueue(list: List<Vid>, start: Int, name: String) {
     val l = list.uniq()
@@ -114,12 +159,14 @@ fun HomeScreen() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val entries by AppState.homeEntries
+    val hidden by AppState.hiddenNote
     val loading by AppState.homeLoading
     val listState = rememberLazyListState()
 
     var pending by remember { mutableStateOf<Repo.Home?>(null) }
 
     fun show(home: Repo.Home) {
+        AppState.hiddenNote.value = null // a fresh page has no «تراجع» card
         AppState.homeEntries.value = home.entries
         AppState.homeShorts.value = home.shorts
         // open the first few videos' details in the background so tapping them starts faster
@@ -248,7 +295,8 @@ fun HomeScreen() {
             job?.cancel()
             previewReady = false
             previewPlayer.stop()
-            val url = key?.removePrefix("v:")
+            // the «تراجع» card isn't a video to preview
+            val url = key?.removePrefix("v:")?.takeIf { it != AppState.hiddenNote.value?.vid?.url }
             previewUrl = url
             val allowed = !Store.previewOnWifiOnly.value || Players.isOnUnmeteredNetwork(context)
             if (url != null && allowed && !AppState.watchOpen.value) {
@@ -310,7 +358,7 @@ fun HomeScreen() {
                     }
                     itemsIndexed(entries, key = { i, e -> when (e) { is FeedEntry.Video -> "v:" + e.vid.url; is FeedEntry.Shelf -> "r:$i:" + e.title; else -> "s:$i" } }) { _, e ->
                         when (e) {
-                            is FeedEntry.Video -> VideoCard(
+                            is FeedEntry.Video -> if (hidden?.vid?.url == e.vid.url) HiddenCard(hidden!!) else VideoCard(
                                 e.vid,
                                 // while it floats, the video lives in the floating card, not here
                                 previewing = previewUrl == e.vid.url && previewReady && !floating,
@@ -706,5 +754,28 @@ private fun FloatingPreviewCard(
 private fun DarkRoundBtn(path: String, desc: String, filled: Boolean = false, onClick: () -> Unit) {
     Box(Modifier.size(36.dp).clip(CircleShape).background(Color(0x80000000)), contentAlignment = Alignment.Center) {
         IconBtn(path, desc, Color.White, 36.dp, 18.dp, filled = filled, onClick = onClick)
+    }
+}
+
+/** YouTube's card in place of a video you hid: what happened, «تراجع», and ✕ to clear it. */
+@Composable
+private fun HiddenCard(n: HiddenNote) {
+    Column(
+        Modifier.padding(horizontal = 12.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp))
+            .border(1.dp, G.surface2, RoundedCornerShape(16.dp)).padding(start = 16.dp, end = 6.dp, top = 6.dp, bottom = 14.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                if (n.channel) "مش هنقترح فيديوهات من «${n.vid.channel}» تاني." else "تمام، مش هنقترح الفيديو ده تاني.",
+                style = G.t(15, color = G.text, line = 1.35f), modifier = Modifier.weight(1f).padding(top = 8.dp)
+            )
+            IconBtn(Ic.CLOSE, "إغلاق", G.text, 40.dp, 20.dp) { dismissHidden() }
+        }
+        Spacer(Modifier.height(12.dp))
+        Text(
+            "تراجع", style = G.t(14, FontWeight.Medium, G.text, 1.2f),
+            modifier = Modifier.clip(RoundedCornerShape(18.dp)).background(G.surface2).clickable { undoHide() }
+                .padding(horizontal = 22.dp, vertical = 9.dp)
+        )
     }
 }

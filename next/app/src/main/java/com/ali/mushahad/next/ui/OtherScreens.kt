@@ -421,10 +421,9 @@ fun ItemSheet() {
                 Triple(Ic.SHARE, "مشاركة") {
                     context.startActivity(android.content.Intent.createChooser(android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain").putExtra(android.content.Intent.EXTRA_TEXT, v.url), "مشاركة"))
                 },
-                Triple(Ic.NOT_INTERESTED, "مش مهتم بالفيديو ده") {
-                    com.ali.mushahad.next.data.Taste.notInterested(v)
-                    AppState.homeEntries.value = AppState.homeEntries.value.filterNot { it is com.ali.mushahad.next.data.FeedEntry.Video && it.vid.url == v.url }
-                }
+                // both leave YouTube's «تراجع» card in the video's place on the home page
+                Triple(Ic.NOT_INTERESTED, "مش مهتم بالفيديو ده") { hideFromHome(context, v, channel = false) },
+                Triple(Ic.BLOCK, "مش عايز اقتراحات من القناة دي") { hideFromHome(context, v, channel = true) }
             )
             rows.forEach { (path, label, action) ->
                 Row(

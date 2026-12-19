@@ -119,6 +119,15 @@ object Taste {
     /** «عدم اقتراح هذه القناة». */
     fun blockChannel(url: String) { addChannel(url, -20.0); save() }
 
+    /** «تراجع» after «مش مهتم» / blocking a channel: the video can come back, the channel gets its old score. */
+    fun undo(v: Vid, channelScoreBefore: Double) {
+        synchronized(this) {
+            hidden.remove(v.url)
+            if (v.channelUrl.isNotBlank()) channel[key(v.channelUrl)] = channelScoreBefore
+        }
+        save()
+    }
+
     @Synchronized fun isHidden(url: String) = url in hidden
     /** Channels you clearly don't want: hidden from suggestions (not from your subscriptions). */
     fun disliked(url: String) = channelScore(url) <= -6.0

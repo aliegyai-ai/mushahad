@@ -12,6 +12,12 @@ val TOP_TABS = listOf(
     Tab.LIVE to "مباشر", Tab.PODCASTS to "بودكاست", Tab.MORE to "المزيد"
 )
 
+/**
+ * The home card that took a video's place after «مش مهتم» or «مش عايز اقتراحات من القناة دي»,
+ * with what «تراجع» puts back (the channel's score before, and the feed before).
+ */
+data class HiddenNote(val vid: Vid, val channel: Boolean, val scoreBefore: Double, val feedBefore: List<FeedEntry>)
+
 /** Either one of your playlists (id) or a YouTube playlist (url). */
 data class PlaylistRef(val localId: String? = null, val remote: com.ali.mushahad.next.data.RemotePlaylist? = null)
 
@@ -72,6 +78,8 @@ object AppState {
     /** Home page cache. */
     val homeEntries = mutableStateOf<List<FeedEntry>>(emptyList())
     val homeShorts = mutableStateOf<List<Vid>>(emptyList())
+    /** «تراجع» card on the home page (null = none). */
+    val hiddenNote = mutableStateOf<HiddenNote?>(null)
     val liveList = mutableStateOf<List<Vid>?>(null)
     val musicList = mutableStateOf<List<Vid>?>(null)
     val podcastList = mutableStateOf<List<Vid>?>(null)
