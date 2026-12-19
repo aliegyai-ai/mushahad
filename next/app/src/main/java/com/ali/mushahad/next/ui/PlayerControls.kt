@@ -19,6 +19,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -189,6 +190,13 @@ fun PlayerControls(player: ExoPlayer, landscape: Boolean, onMinimize: () -> Unit
                             IconBtn(Ic.CC, "الترجمة", Color.White, 46.dp, 26.dp, filled = Players.chosenCaption.value != null) {
                                 AppState.playerMenu.value = true; lastTouch = System.currentTimeMillis()
                             }
+                        }
+                        // YouTube's autoplay switch, next to the captions button
+                        AutoplaySwitch(Store.autoplay.value) {
+                            val on = !Store.autoplay.value
+                            Store.setAutoplay(context, on)
+                            android.widget.Toast.makeText(context, if (on) "التشغيل التلقائي مفعّل" else "التشغيل التلقائي متوقف", android.widget.Toast.LENGTH_SHORT).show()
+                            lastTouch = System.currentTimeMillis()
                         }
                         val dub = Players.audioLabel()
                         if (dub != null) {
@@ -460,4 +468,24 @@ private fun Context.findActivity(): Activity? {
         c = c.baseContext
     }
     return null
+}
+
+/** YouTube's autoplay switch on the player: a little track with a round knob (▶ on, ❚❚ off). */
+@Composable
+private fun AutoplaySwitch(on: Boolean, onToggle: () -> Unit) {
+    Box(
+        Modifier.width(54.dp).height(46.dp).clip(RoundedCornerShape(23.dp))
+            .clickable(onClickLabel = if (on) "إيقاف التشغيل التلقائي" else "تشغيل تلقائي", onClick = onToggle),
+        contentAlignment = Alignment.Center
+    ) {
+        Box(Modifier.width(36.dp).height(14.dp).clip(RoundedCornerShape(7.dp)).background(if (on) Color(0xB3FFFFFF) else Color(0x66FFFFFF)))
+        // absoluteOffset: «on» always sits on the right, whatever the language
+        Box(
+            Modifier.absoluteOffset(x = if (on) 9.dp else (-9).dp).size(22.dp).clip(CircleShape)
+                .background(if (on) Color.White else Color(0xFF717171)),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(Ic.of(if (on) Ic.PLAY else Ic.PAUSE, filled = true), null, tint = if (on) Color.Black else Color.White, modifier = Modifier.size(11.dp))
+        }
+    }
 }

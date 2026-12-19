@@ -177,7 +177,30 @@ fun HomeScreen() {
     var previewUrl by remember { mutableStateOf<String?>(null) }
     var previewReady by remember { mutableStateOf(false) }
     var muted by remember { mutableStateOf(true) }
+    var previewCc by remember { mutableStateOf(false) }   // CC button on the preview (Arabic first)
     val previewPlayer = remember { Players.preview(context) }
+
+    /** The preview's source, with captions when CC is on. */
+    fun previewSource(info: org.schabi.newpipe.extractor.stream.StreamInfo): androidx.media3.exoplayer.source.MediaSource? {
+        val base = Players.mediaSource(info, lightweight = true) ?: return null
+        return if (previewCc) Players.withCaptionFor(base, Players.captionsOf(info).firstOrNull()) else base
+    }
+
+    /** CC on the preview: reload the same video with / without captions, from the same second. */
+    fun togglePreviewCc() {
+        previewCc = !previewCc
+        val url = previewUrl ?: return
+        scope.launch {
+            try {
+                val info = Repo.streamInfo(url)
+                val src = previewSource(info) ?: return@launch
+                if (previewUrl != url) return@launch
+                previewPlayer.setMediaSource(src, previewPlayer.currentPosition)
+                previewPlayer.prepare()
+                previewPlayer.playWhenReady = true
+            } catch (_: Exception) { }
+        }
+    }
     val watchOpen by AppState.watchOpen
     LaunchedEffect(entries) {
         var job: Job? = null
@@ -199,7 +222,7 @@ fun HomeScreen() {
                 job = launch {
                     try {
                         val info = Repo.streamInfo(url)
-                        val src = Players.mediaSource(info, lightweight = true) ?: return@launch
+                        val src = previewSource(info) ?: return@launch
                         if (previewUrl != url) return@launch
                         previewPlayer.setMediaSource(src)
                         previewPlayer.volume = if (muted) 0f else 1f
@@ -257,7 +280,9 @@ fun HomeScreen() {
                                 onToggleMute = {
                                     muted = !muted
                                     previewPlayer.volume = if (muted) 0f else 1f
-                                }
+                                },
+                                ccOn = previewCc,
+                                onToggleCc = { togglePreviewCc() }
                             )
                             is FeedEntry.Shorts -> ShortsGrid(e.shorts)
                             is FeedEntry.Shelf -> VideoShelf(e.title, e.vids)
@@ -335,7 +360,9 @@ fun VideoCard(
     attached: Boolean = previewing,
     muted: Boolean = true,
     onToggleMute: () -> Unit = {},
-    music: Boolean = false
+    music: Boolean = false,
+    ccOn: Boolean = false,
+    onToggleCc: (() -> Unit)? = null
 ) {
     val liked = Store.liked.contains(vid.url)
     val saved = Store.isSaved(vid.url)
@@ -351,6 +378,10 @@ fun VideoCard(
                 Column(Modifier.align(Alignment.TopStart).padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Box(Modifier.size(38.dp).clip(CircleShape).background(Color(0x80000000))) {
                         IconBtn(if (muted) Ic.MUTED else Ic.SOUND, if (muted) "تشغيل الصوت" else "كتم الصوت", Color.White, 38.dp, 18.dp, onClick = onToggleMute)
+                    }
+                    // captions, under the sound button like YouTube
+                    if (onToggleCc != null) Box(Modifier.size(38.dp).clip(CircleShape).background(Color(0x80000000))) {
+                        IconBtn(Ic.CC, if (ccOn) "إخفاء الترجمة" else "إظهار الترجمة", Color.White, 38.dp, 18.dp, filled = ccOn, onClick = onToggleCc)
                     }
                 }
             }

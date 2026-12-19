@@ -57,7 +57,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** Which corner the floating player sits in; kept between openings. */
-private var lastCorner = 3 // 0 top-left, 1 top-right, 2 bottom-left, 3 bottom-right
+private var lastCorner = 0 // 0 top-left (YouTube's spot), 1 top-right, 2 bottom-left, 3 bottom-right
 
 /**
  * Floating mini player: drag it anywhere, let go and it glides to the nearest corner,
