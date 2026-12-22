@@ -62,19 +62,28 @@ import kotlinx.coroutines.launch
 
 @Composable
 fun SearchScreen() {
-    var query by remember { mutableStateOf("") }
-    var result by remember { mutableStateOf<Repo.SearchResult?>(null) }
+    var query by AppState.searchQuery
+    var result by AppState.searchResult
+    var failed by remember { mutableStateOf(false) }
+    var job by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    val keyboard = androidx.compose.ui.platform.LocalFocusManager.current
     var loading by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val focus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { focus.requestFocus() }
+    // back from a result: keep the keyboard away
+    LaunchedEffect(Unit) { if (result == null) focus.requestFocus() }
 
     fun run(q: String) {
         if (q.isBlank()) return
         query = q
         loading = true
-        scope.launch {
-            result = try { Repo.search(q) } catch (_: Exception) { Repo.SearchResult(emptyList(), emptyList()) }
+        failed = false
+        keyboard.clearFocus()
+        job?.cancel() // a slow older search must not replace this one
+        job = scope.launch {
+            val r = try { Repo.search(q) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { null }
+            failed = r == null
+            result = r
             loading = false
         }
     }
@@ -97,6 +106,15 @@ fun SearchScreen() {
         val r = result
         when {
             loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = G.accent) }
+            failed -> Column(Modifier.fillMaxSize().padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                Text("معرفناش ندوّر دلوقتي. اتأكد من النت.", style = G.t(15, FontWeight.Medium))
+                Spacer(Modifier.height(14.dp))
+                Text("جرّب تاني", style = G.t(14, FontWeight.Medium, G.accentInk, 1.2f),
+                    modifier = Modifier.clip(RoundedCornerShape(18.dp)).background(G.accent).clickable { run(query) }.padding(horizontal = 20.dp, vertical = 9.dp))
+            }
+            r != null && r.channels.isEmpty() && r.videos.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Text("مفيش نتايج", style = G.t(15, color = G.muted))
+            }
             r == null -> {
                 val recent = Store.history.take(8).map { it.title }
                 LazyColumn(contentPadding = PaddingValues(horizontal = 6.dp)) {
@@ -160,7 +178,7 @@ fun YouScreen() {
         item {
             Row(Modifier.statusBarsPadding().fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Spacer(Modifier.weight(1f))
-                IconBtn(Ic.SEARCH, "بحث", G.text, 46.dp, 24.dp) { AppState.searchOpen.value = true }
+                IconBtn(Ic.SEARCH, "بحث", G.text, 46.dp, 24.dp) { AppState.openSearch() }
                 IconBtn(Ic.SETTINGS, "الإعدادات", G.text, 46.dp, 24.dp) { AppState.settingsOpen.value = true }
             }
         }
@@ -248,7 +266,7 @@ fun YouScreen() {
             LibraryRow(
                 dls.firstOrNull { it.state == "done" }?.let { it.vid.thumb }, Ic.DOWNLOAD, "التنزيلات",
                 if (running > 0) "بيتنزّل $running دلوقتي" else "${dls.count { it.state == "done" }} فيديو تتفرج عليه من غير نت"
-            ) { AppState.downloadsOpen.value = true }
+            ) { AppState.openDownloads() }
         }
     }
 }
@@ -416,7 +434,7 @@ fun ItemSheet() {
                 Triple(Ic.SAVE, if (Store.isSaved(v.url)) "شيله من المحفوظة" else "حفظ") { Store.toggleSaved(v) },
                 Triple(Ic.PLAYLIST, "أضف لقايمة تشغيل") { AppState.addToPlaylist.value = v },
                 Triple(Ic.DOWNLOAD, if (com.ali.mushahad.next.data.Downloads.doneFor(v.url) != null) "متنزّل ✓ (افتح التنزيلات)" else "تنزيل") {
-                    if (com.ali.mushahad.next.data.Downloads.doneFor(v.url) != null) AppState.downloadsOpen.value = true else AppState.downloadFor.value = v
+                    if (com.ali.mushahad.next.data.Downloads.doneFor(v.url) != null) AppState.openDownloads() else AppState.downloadFor.value = v
                 },
                 Triple(Ic.SHARE, "مشاركة") {
                     context.startActivity(android.content.Intent.createChooser(android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain").putExtra(android.content.Intent.EXTRA_TEXT, v.url), "مشاركة"))

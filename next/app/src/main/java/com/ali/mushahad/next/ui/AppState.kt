@@ -86,11 +86,93 @@ object AppState {
     val homeLoading = mutableStateOf(false)
     val homeLoaded = mutableStateOf(false)
 
+    /** Search words and results, kept so «رجوع» from a video or a channel finds them again. */
+    val searchQuery = mutableStateOf("")
+    val searchResult = mutableStateOf<com.ali.mushahad.next.data.Repo.SearchResult?>(null)
+
+    /** «الاشتراكات» videos and when they were fetched. */
+    val subsFeed = mutableStateOf<List<Vid>?>(null)
+    var subsFeedAt = 0L
+    var subsFeedCount = -1
+
+    fun openSearch() {
+        searchQuery.value = ""
+        searchResult.value = null
+        searchOpen.value = true
+    }
+
+    /** The downloads page, in front of whatever page asked for it. */
+    fun openDownloads() {
+        watchOpen.value = false
+        settingsOpen.value = false
+        libraryOpen.value = null
+        exploreOpen.value = null
+        downloadsOpen.value = true
+    }
+
+    /** Is a page (channel, search, a list…) open over the current tab? */
+    fun pageOpen() = searchOpen.value || channelOpen.value != null || playlistOpen.value != null || downloadsOpen.value ||
+        settingsOpen.value || libraryOpen.value != null || exploreOpen.value != null
+
+    private fun closePages() {
+        searchOpen.value = false
+        channelOpen.value = null
+        playlistOpen.value = null
+        downloadsOpen.value = false
+        settingsOpen.value = false
+        libraryOpen.value = null
+        exploreOpen.value = null
+        watchOpen.value = false
+    }
+
+    // ---- Shorts: they play in their own tab, so opening one leaves the page you were on ----
+
+    /** What was on screen when a Short was opened; «رجوع» brings it back. */
+    private class Place(
+        val tab: Tab, val search: Boolean, val channel: com.ali.mushahad.next.data.Channel?, val playlist: PlaylistRef?,
+        val downloads: Boolean, val library: String?, val explore: Pair<String, String>?, val watch: Boolean,
+        val shorts: List<Vid>, val shortsStart: Int, val before: Place?
+    )
+    private var cameFrom: Place? = null
+
+    /** Goes up when the Shorts player has to start over with another list. */
+    val shortsRequest = mutableStateOf(0)
+
     fun openShorts(list: List<Vid>, start: Int) {
+        cameFrom = Place(
+            tab.value, searchOpen.value, channelOpen.value, playlistOpen.value, downloadsOpen.value, libraryOpen.value,
+            exploreOpen.value, watchOpen.value, shortsList.value, shortsStart.value, cameFrom
+        )
+        closePages()
         shortsList.value = list
         shortsStart.value = start
+        shortsRequest.value++
         tab.value = Tab.SHORTS
-        watchOpen.value = false
-        searchOpen.value = false
+    }
+
+    /** «رجوع» from Shorts: to the page the Short was opened from, else the home page. */
+    fun leaveShorts() {
+        val p = cameFrom
+        if (p == null) { tab.value = Tab.HOME; return }
+        cameFrom = p.before
+        shortsList.value = p.shorts
+        shortsStart.value = p.shortsStart
+        if (p.tab == Tab.SHORTS) shortsRequest.value++
+        tab.value = p.tab
+        searchOpen.value = p.search
+        channelOpen.value = p.channel
+        playlistOpen.value = p.playlist
+        downloadsOpen.value = p.downloads
+        libraryOpen.value = p.library
+        exploreOpen.value = p.explore
+        watchOpen.value = p.watch
+    }
+
+    /** A tab was picked from the bars: all pages close. */
+    fun goTab(t: Tab) {
+        if (t == Tab.SHORTS && shortsList.value.isNotEmpty()) { shortsList.value = emptyList(); shortsRequest.value++ }
+        cameFrom = null
+        closePages()
+        tab.value = t
     }
 }

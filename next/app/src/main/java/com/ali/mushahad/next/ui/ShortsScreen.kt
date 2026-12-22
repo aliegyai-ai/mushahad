@@ -63,7 +63,7 @@ import kotlinx.coroutines.delay
 @Composable
 fun ShortsScreen() {
     val context = LocalContext.current
-    var list by remember { mutableStateOf(AppState.shortsList.value.ifEmpty { AppState.homeShorts.value }.uniq()) }
+    var list by remember { mutableStateOf(AppState.shortsList.value.ifEmpty { Store.unseenFirst(AppState.homeShorts.value) }.uniq()) }
     val start = if (AppState.shortsList.value.isNotEmpty()) AppState.shortsStart.value else 0
     var loading by remember { mutableStateOf(list.isEmpty()) }
     var mode by remember { mutableStateOf("all") }          // "all" or "subs"
@@ -109,6 +109,10 @@ fun ShortsScreen() {
         var standbyPage by remember { mutableStateOf(-1) }
         var ready by remember { mutableStateOf(false) }
         var paused by remember { mutableStateOf(false) }
+        var failed by remember { mutableStateOf(false) }     // this Short didn't load: say so, with «جرّب تاني»
+        var attempt by remember { mutableStateOf(0) }
+        val skipped = remember { intArrayOf(0) }              // broken Shorts skipped in a row
+        val retried = remember { HashSet<String>() }          // links already renewed once
         var likeCount by remember { mutableLongStateOf(-1L) }
 
         suspend fun prepare(p: androidx.media3.exoplayer.ExoPlayer, v: Vid): Boolean {
@@ -135,10 +139,11 @@ fun ShortsScreen() {
             }
         }
 
-        LaunchedEffect(pager.settledPage, list) {
+        LaunchedEffect(pager.settledPage, list, attempt) {
             val page = pager.settledPage
             val v = list[page]
             paused = false
+            failed = false
             likeCount = -1
             info = null; comments = null; caption = null
             // use whichever player already has this Short; otherwise the free one
@@ -155,14 +160,23 @@ fun ShortsScreen() {
             try {
                 if (!prepare(chosen, v)) throw IllegalStateException("no stream")
                 chosen.seekTo(0)
-                chosen.playWhenReady = true
+                // a page opened over the Shorts meanwhile: stay quiet
+                chosen.playWhenReady = !AppState.pageOpen() && !AppState.watchOpen.value
+                skipped[0] = 0
+                launch(kotlinx.coroutines.Dispatchers.IO) { Store.shortSeen(v.url) }
                 val inf = Repo.streamInfo(v.url)
                 info = inf
                 likeCount = inf.likeCount
                 launch { try { comments = Repo.comments(v.url) } catch (_: Exception) { } }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (_: Exception) {
-                delay(600)
-                if (page + 1 < list.size) pager.animateScrollToPage(page + 1)
+                // one broken Short is skipped; with no internet (or many in a row) stop and say so
+                if (Players.isOnline(context) && skipped[0] < 3 && page + 1 < list.size) {
+                    skipped[0]++
+                    delay(600)
+                    pager.animateScrollToPage(page + 1)
+                } else failed = true
                 return@LaunchedEffect
             }
             // get the next one ready in the other player, and fetch the details of the 3 after it
@@ -173,12 +187,21 @@ fun ShortsScreen() {
                 try { Repo.streamInfo(list[k].url) } catch (_: Exception) { }
             }
         }
+        /** A Short stopped with an error: get new links once, then give up and say so. */
+        fun broke(p: androidx.media3.exoplayer.ExoPlayer) {
+            val url = loadedUrl.remove(p) ?: return
+            if (p !== active) return // the next one, still waiting: it's prepared again when you reach it
+            Repo.forget(url)
+            if (Players.isOnline(context) && retried.add(url)) attempt++ else failed = true
+        }
         DisposableEffect(playerA, playerB) {
             val la = object : Player.Listener {
+                override fun onPlayerError(error: androidx.media3.common.PlaybackException) = broke(playerA)
                 override fun onRenderedFirstFrame() { if (active === playerA) ready = true }
                 override fun onPlaybackStateChanged(state: Int) { if (active === playerA && state == Player.STATE_READY) ready = true }
             }
             val lb = object : Player.Listener {
+                override fun onPlayerError(error: androidx.media3.common.PlaybackException) = broke(playerB)
                 override fun onRenderedFirstFrame() { if (active === playerB) ready = true }
                 override fun onPlaybackStateChanged(state: Int) { if (active === playerB && state == Player.STATE_READY) ready = true }
             }
@@ -191,6 +214,12 @@ fun ShortsScreen() {
             }
         }
         val player = active
+        // quiet while a page or a video covers the Shorts; carries on when you're back (also from another app)
+        val covered = AppState.pageOpen() || AppState.watchOpen.value
+        LaunchedEffect(covered, AppState.resumeTick.value) {
+            if (covered) { playerA.pause(); playerB.pause() }
+            else if (!paused && !failed && loadedUrl[active] != null) { Players.pauseAllExcept(active); active.play() }
+        }
         LaunchedEffect(muted, active) { playerA.volume = if (muted) 0f else 1f; playerB.volume = if (muted) 0f else 1f }
         // switching between «all» and «subscriptions»
         LaunchedEffect(mode) {
@@ -220,7 +249,7 @@ fun ShortsScreen() {
                 Img(v.thumb, Modifier.fillMaxSize(), tall = true)
                 if (current) {
                     PlayerSurface(player, Modifier.fillMaxSize(), zoom = true, texture = true)
-                    if (!ready) CircularProgressIndicator(color = G.accent, modifier = Modifier.align(Alignment.Center).size(40.dp))
+                    if (!ready && !failed) CircularProgressIndicator(color = G.accent, modifier = Modifier.align(Alignment.Center).size(40.dp))
                 } else if (page == standbyPage && loadedUrl[standby] == v.url) {
                     // the next Short is already on screen (paused on its first frame) while you swipe
                     PlayerSurface(standby, Modifier.fillMaxSize(), zoom = true, texture = true)
@@ -232,6 +261,15 @@ fun ShortsScreen() {
                 )
                 if (current && paused) {
                     Icon(Ic.of(Ic.PLAY, filled = true), "تشغيل", tint = Color.White.copy(alpha = .85f), modifier = Modifier.align(Alignment.Center).size(64.dp))
+                }
+                if (current && failed) {
+                    Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(if (Players.isOnline(context)) "الـ Short ده مش راضي يشتغل" else "مفيش نت", style = G.t(16, FontWeight.Medium, Color.White, 1.3f))
+                        Spacer(Modifier.height(12.dp))
+                        Text("جرّب تاني", style = G.t(14, FontWeight.Medium, Color.Black, 1.2f),
+                            modifier = Modifier.clip(RoundedCornerShape(18.dp)).background(Color.White)
+                                .clickable { retried.remove(v.url); attempt++ }.padding(horizontal = 20.dp, vertical = 9.dp))
+                    }
                 }
                 if (!clean) {
                 Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(300.dp).background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xB0000000)))))
@@ -257,13 +295,13 @@ fun ShortsScreen() {
                     ShortAction(Ic.MUSIC_OFF, "إخفاء\nالمزيكا", Store.noMusic.value) { toggleHideMusic(context) }
                     Box(
                         Modifier.padding(top = 4.dp).size(44.dp).clip(RoundedCornerShape(10.dp)).background(Color.White).padding(2.dp)
-                            .clip(RoundedCornerShape(8.dp)).clickable { player.pause(); paused = true; openChannel(Channel(v.channelUrl, v.channel, v.avatar)) }
+                            .clip(RoundedCornerShape(8.dp)).clickable { openChannel(Channel(v.channelUrl, v.channel, v.avatar)) }
                     ) { Img(v.avatar, Modifier.fillMaxSize()) }
                 }
                 // channel, subscribe, description
                 Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = 16.dp, end = 80.dp, bottom = 26.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        val openCh = { player.pause(); paused = true; openChannel(Channel(v.channelUrl, v.channel, v.avatar)) }
+                        val openCh = { openChannel(Channel(v.channelUrl, v.channel, v.avatar)) }
                         Avatar(v.avatar, v.channel, 36.dp, Modifier.clip(CircleShape).clickable { openCh() })
                         Spacer(Modifier.width(10.dp))
                         Text("@" + v.channel.replace(" ", ""), style = G.t(16, FontWeight.Medium, Color.White, 1.2f), maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -290,11 +328,11 @@ fun ShortsScreen() {
         // top bar: back · Shorts … sound · search · ⋯
         if (!clean) Column(Modifier.align(Alignment.TopCenter).fillMaxWidth().statusBarsPadding()) {
             Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconBtn(Ic.BACK, "رجوع", Color.White, 48.dp, 26.dp) { AppState.tab.value = Tab.HOME }
+                IconBtn(Ic.BACK, "رجوع", Color.White, 48.dp, 26.dp) { AppState.leaveShorts() }
                 Text("Shorts", style = G.t(22, FontWeight.Bold, Color.White, 1.2f), modifier = Modifier.padding(start = 4.dp))
                 Spacer(Modifier.weight(1f))
                 IconBtn(if (muted) Ic.MUTED else Ic.SOUND, if (muted) "تشغيل الصوت" else "كتم الصوت", Color.White, 48.dp, 26.dp) { muted = !muted }
-                IconBtn(Ic.SEARCH, "بحث", Color.White, 48.dp, 26.dp) { AppState.searchOpen.value = true }
+                IconBtn(Ic.SEARCH, "بحث", Color.White, 48.dp, 26.dp) { AppState.openSearch() }
                 IconBtn(Ic.MORE_H, "خيارات", Color.White, 48.dp, 26.dp, filled = true) { sheet = "menu" }
             }
             androidx.compose.foundation.lazy.LazyRow(
@@ -307,7 +345,7 @@ fun ShortsScreen() {
                         else mode = if (mode == "subs") "all" else "subs"
                     }
                 }
-                item { ShortChip(Ic.HOME, "الفيديوهات", false) { AppState.tab.value = Tab.HOME } }
+                item { ShortChip(Ic.HOME, "الفيديوهات", false) { AppState.goTab(Tab.HOME) } }
             }
         }
         if (clean) {

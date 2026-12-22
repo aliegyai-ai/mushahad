@@ -57,7 +57,11 @@ fun openChannel(ch: Channel) {
     if (ch.url.isBlank()) return
     AppState.channelOpen.value = ch
     AppState.watchOpen.value = false
-    AppState.searchOpen.value = false
+    // these pages are drawn over the channel page (search results stay open under it)
+    AppState.playlistOpen.value = null
+    AppState.downloadsOpen.value = false
+    AppState.libraryOpen.value = null
+    AppState.exploreOpen.value = null
 }
 
 private class TabState {
@@ -193,8 +197,7 @@ fun ChannelScreen(start: Channel) {
                     Box(
                         Modifier.aspectRatio(0.56f).clip(RoundedCornerShape(10.dp))
                             .clickable {
-                                AppState.channelOpen.value = null
-                                AppState.openShorts(current.items.toList(), i)
+                                AppState.openShorts(current.items.toList().uniq(), i)
                             }
                     ) {
                         Img(v.thumb, Modifier.fillMaxSize())

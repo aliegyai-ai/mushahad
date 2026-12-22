@@ -458,6 +458,15 @@ fun setFullScreen(context: Context, on: Boolean) {
     activity.requestedOrientation = if (on) ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
 }
 
+/** Hides the clock and navigation bars (a swipe from the edge shows them for a moment). */
+fun hideSystemBars(context: Context, hide: Boolean) {
+    val window = context.findActivity()?.window ?: return
+    val bars = androidx.core.view.WindowCompat.getInsetsController(window, window.decorView)
+    bars.systemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+    val all = androidx.core.view.WindowInsetsCompat.Type.systemBars()
+    if (hide) bars.hide(all) else bars.show(all)
+}
+
 /** Call when leaving the watch page so the app rotates freely again. */
 fun releaseOrientation(context: Context) {
     context.findActivity()?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED

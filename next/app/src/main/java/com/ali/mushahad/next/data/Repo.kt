@@ -297,7 +297,7 @@ object Repo {
                     async { gate.withPermit { safe(emptyList()) { shortsFromChannel(ch) } } }
                 }.awaitAll())
             }
-            val shortsList = (subsShorts.filter(::ok).sortedByDescending { it.published } + shortsRaw.filter(::ok).shuffled()).distinctBy { it.url }
+            val shortsList = (subsShorts.filter(::ok).sortedByDescending { it.published } + shortsRaw.filter(::ok).shuffled()).distinctBy { it.url }.let(Store::unseenFirst)
             rank(subsList, relatedList, trendingList, shortsList, since, ::ok)
         }
     }
@@ -390,7 +390,7 @@ object Repo {
         coroutineScope {
             val gate = Semaphore(6)
             // channels you watch most first, so their new videos are always in
-            Store.subscriptions.toList().sortedByDescending { Taste.channelScore(it.url) }.take(80).map { ch ->
+            Store.subscriptions.toList().sortedByDescending { Taste.channelScore(it.url) }.take(200).map { ch ->
                 async { gate.withPermit { safe(emptyList()) { latestFromChannel(ch) } } }
             }.awaitAll().flatten().filter { !it.isShort }.let { l -> withTimeoutOrNull(6_000) { TitleFix.fix(l) } ?: TitleFix.apply(l) }
         }
@@ -409,7 +409,7 @@ object Repo {
             val gate = Semaphore(6)
             val chans = Store.subscriptions.toList().sortedByDescending { Taste.channelScore(it.url) }.take(24)
             interleave(chans.map { ch -> async { gate.withPermit { safe(emptyList()) { shortsFromChannel(ch) } } } }.awaitAll())
-                .filter { isClean(it) && !Taste.isHidden(it.url) }.distinctBy { it.url }
+                .filter { isClean(it) && !Taste.isHidden(it.url) }.distinctBy { it.url }.let(Store::unseenFirst)
         }
     }
 
@@ -417,7 +417,7 @@ object Repo {
         val id = yt.channelLHFactory.getId(ch.url)
         val handler = yt.channelTabLHFactory.fromQuery(id, listOf(ChannelTabs.SHORTS), "")
         return ChannelTabInfo.getInfo(yt, handler).relatedItems.filterIsInstance<StreamInfoItem>()
-            .take(4).map { Vid.from(it, ch.name, ch.url).copy(isShort = true, avatar = ch.avatar) }
+            .take(8).map { Vid.from(it, ch.name, ch.url).copy(isShort = true, avatar = ch.avatar) }
     }
 
     fun isClean(v: Vid): Boolean = Filters.isClean(v.title, v.channel)

@@ -68,6 +68,15 @@ fun WatchScreen(landscape: Boolean) {
     androidx.compose.runtime.DisposableEffect(Unit) {
         onDispose { releaseOrientation(context) }
     }
+    // full screen: only the video, no clock or navigation bar; «رجوع» leaves full screen first
+    androidx.compose.runtime.DisposableEffect(landscape) {
+        if (landscape) hideSystemBars(context, true)
+        onDispose { if (landscape) hideSystemBars(context, false) }
+    }
+    androidx.activity.compose.BackHandler(enabled = landscape && !AppState.playerMenu.value && AppState.sheetFor.value == null &&
+        AppState.addToPlaylist.value == null && AppState.downloadFor.value == null &&
+        // tablets and foldables don't turn when asked, so there «رجوع» closes the video as before
+        context.resources.configuration.smallestScreenWidthDp < 600) { setFullScreen(context, false) }
 
     LaunchedEffect(vid.url) {
         // downloaded: start right away from the phone, details load if there's internet
@@ -84,7 +93,7 @@ fun WatchScreen(landscape: Boolean) {
             Store.addHistory(full)
         } catch (e: Exception) {
             // no internet but the video is downloaded: that's fine, no error box
-            if (Players.loadedUrl != vid.url) error = e.message ?: "خطأ"
+            if (Players.loadedUrl != vid.url) error = Players.whyNot(context, e)
         }
         try { comments = Repo.comments(vid.url) } catch (_: Exception) { }
     }
@@ -138,7 +147,7 @@ fun WatchScreen(landscape: Boolean) {
                         if (loadError || playError != null) {
                             Spacer(Modifier.height(8.dp))
                             Text(
-                                if (loadError) "معرفناش نجيب الفيديو ده. اتأكد من النت، ودوس ▶ علشان تجرّب تاني." else playError!!,
+                                if (loadError) error!! else playError!!,
                                 style = G.t(13, color = Color(0xFFFF9C9C))
                             )
                         }
@@ -414,7 +423,7 @@ private fun DownloadButton(vid: Vid) {
     val busy = state != null && state != "done" && state != "failed"
     Box(
         Modifier.size(42.dp).clip(CircleShape).clickable(onClickLabel = if (done) "متنزّل" else "تنزيل") {
-            if (done) AppState.downloadsOpen.value = true else AppState.downloadFor.value = vid
+            if (done) AppState.openDownloads() else AppState.downloadFor.value = vid
         },
         contentAlignment = Alignment.Center
     ) {

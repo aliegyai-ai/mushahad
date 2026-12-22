@@ -41,14 +41,25 @@ import com.ali.mushahad.next.data.Store
 import com.ali.mushahad.next.data.Vid
 
 /** «الاشتراكات»: a row of round channels (blue dot = new today, red = live), then their videos. */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 fun SubscriptionsScreen() {
-    var feed by remember { mutableStateOf<List<Vid>?>(null) }
+    var feed by AppState.subsFeed
+    var refresh by remember { mutableStateOf(0) }
+    var refreshing by remember { mutableStateOf(false) }
     var showAll by remember { mutableStateOf(false) }
     var picked by remember { mutableStateOf<String?>(null) }          // channel key picked in the row
     var pickedVids by remember { mutableStateOf<List<Vid>?>(null) }
-    LaunchedEffect(Store.subscriptions.size) {
-        feed = try { Repo.subscriptionsFeed() } catch (_: Exception) { emptyList() }
+    // kept for 10 minutes, so switching tabs doesn't fetch every channel again
+    LaunchedEffect(Store.subscriptions.size, refresh) {
+        val count = Store.subscriptions.size
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (refresh == 0 && !feed.isNullOrEmpty() && AppState.subsFeedCount == count && now - AppState.subsFeedAt < 10 * 60_000L) return@LaunchedEffect
+        val fresh = try { Repo.subscriptionsFeed() } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { emptyList() }
+        // no internet: keep showing what we had
+        if (fresh.isNotEmpty() || feed == null || count == 0) feed = fresh
+        if (fresh.isNotEmpty()) { AppState.subsFeedAt = now; AppState.subsFeedCount = count }
+        refreshing = false
     }
     val f = feed
     // channels ordered by their newest video (live ones first); channels with nothing new go last
@@ -151,9 +162,17 @@ fun SubscriptionsScreen() {
                 }
             }
             f == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = G.text) }
-            else -> LazyColumn(contentPadding = PaddingValues(top = 8.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
-                items(f.uniq().sortedByDescending { it.published }, key = { "f:" + it.url }) { v -> VideoCard(v) }
+            f.isEmpty() -> Column(Modifier.fillMaxSize().padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                Text("معرفناش نجيب فيديوهات قنواتك", style = G.t(16, FontWeight.Medium))
+                Spacer(Modifier.height(16.dp))
+                Text("تحديث", style = G.t(14, FontWeight.Medium, G.accentInk, 1.2f),
+                    modifier = Modifier.clip(RoundedCornerShape(18.dp)).background(G.text).clickable { feed = null; refresh++ }.padding(horizontal = 20.dp, vertical = 9.dp))
             }
+            else -> androidx.compose.material3.pulltorefresh.PullToRefreshBox(
+                isRefreshing = refreshing, onRefresh = { refreshing = true; refresh++ }, modifier = Modifier.fillMaxSize()
+            ) { LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 8.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
+                items(f.uniq().sortedByDescending { it.published }, key = { "f:" + it.url }) { v -> VideoCard(v) }
+            } }
         }
     }
 }
@@ -236,7 +255,7 @@ fun MoreScreen() {
     }
     val mine = listOf(
         MoreItem(Ic.HISTORY, "السجل") { AppState.libraryOpen.value = "history" },
-        MoreItem(Ic.DOWNLOAD, "التنزيلات") { AppState.downloadsOpen.value = true },
+        MoreItem(Ic.DOWNLOAD, "التنزيلات") { AppState.openDownloads() },
         MoreItem(Ic.PLAYLIST, "قوايم التشغيل") { AppState.tab.value = Tab.YOU },
         MoreItem(Ic.SAVE, "المحفوظة") { AppState.libraryOpen.value = "saved" },
         MoreItem(Ic.LIKE, "فيديوهات أعجبتك") { AppState.libraryOpen.value = "liked" },

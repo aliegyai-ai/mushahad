@@ -127,7 +127,7 @@ object Players {
             } catch (e: Exception) {
                 if (nowPlaying.value?.url == vid.url && loadedUrl != vid.url) {
                     mainPlayer?.let { it.stop(); it.clearMediaItems() } // don't leave the old video under this title
-                    mainError.value = "معرفناش نشغّل الفيديو ده. اتأكد من النت."
+                    mainError.value = whyNot(ctx, e)
                 }
             }
         }
@@ -182,11 +182,22 @@ object Players {
         )
         p.addListener(object : Player.Listener {
             override fun onPlayerError(error: PlaybackException) {
-                if (!refreshLinks(error)) fallBack(p)
+                if (error.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW) {
+                    // a live stream that was paused too long: jump to what's on now
+                    p.seekToDefaultPosition()
+                    p.prepare()
+                } else if (!waitForNet(p, error) && !refreshLinks(error)) fallBack(p)
+            }
+
+            override fun onIsPlayingChanged(isPlaying: Boolean) {
+                // one sound at a time: a home preview with its sound on gives way
+                if (!isPlaying) return
+                previewPlayer?.let { if (it.volume > 0f) it.pause() }
+                listOfNotNull(shortsPlayer, shortsPlayer2).forEach { it.pause() }
             }
 
             override fun onPlaybackStateChanged(state: Int) {
-                if (state == Player.STATE_READY) mainError.value = null
+                if (state == Player.STATE_READY) { mainError.value = null; netTries = 0 }
                 if (state == Player.STATE_ENDED) { commitWatch(ended = true); if (autoNextOnEnd) playNext() }
             }
         })
@@ -216,16 +227,48 @@ object Players {
     private val handler = android.os.Handler(android.os.Looper.getMainLooper())
     private var watchToken = 0
 
-    private var linksRefreshed = false
+    /** Why a video didn't open, in plain words. */
+    fun whyNot(context: Context, e: Throwable): String = when (e) {
+        is org.schabi.newpipe.extractor.exceptions.AgeRestrictedContentException -> "الفيديو ده عليه حد للسن، ويوتيوب مش بيفتحه من غير حساب."
+        is org.schabi.newpipe.extractor.exceptions.PrivateContentException -> "الفيديو ده خاص."
+        is org.schabi.newpipe.extractor.exceptions.PaidContentException,
+        is org.schabi.newpipe.extractor.exceptions.YoutubeMusicPremiumContentException -> "الفيديو ده للمشتركين بفلوس بس."
+        is org.schabi.newpipe.extractor.exceptions.GeographicRestrictionException -> "الفيديو ده مش متاح في بلدك."
+        is org.schabi.newpipe.extractor.exceptions.SignInConfirmNotBotException,
+        is org.schabi.newpipe.extractor.exceptions.ReCaptchaException -> "يوتيوب رافض الطلبات دلوقتي. استنى شوية وجرّب تاني."
+        is org.schabi.newpipe.extractor.exceptions.ContentNotAvailableException -> "الفيديو ده مش متاح على يوتيوب."
+        else -> if (isOnline(context)) "معرفناش نفتح الفيديو ده. دوس ▶ علشان تجرّب تاني." else "مفيش نت. دوس ▶ لما يرجع."
+    }
+
+    private var netTries = 0
+
+    /** The internet dropped: keep the quality and the place, and carry on by ourselves when it's back. */
+    private fun waitForNet(p: ExoPlayer, error: PlaybackException): Boolean {
+        val url = loadedUrl ?: return false
+        val ctx = appContext ?: return false
+        if (playing != null || (error.errorCode != PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED &&
+                error.errorCode != PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT)) return false
+        if (isOnline(ctx) && ++netTries > 3) return false // there is internet, so that's not it
+        mainError.value = "النت قطع. هنكمّل لوحدنا أول ما يرجع."
+        handler.postDelayed(object : Runnable {
+            override fun run() {
+                if (loadedUrl != url || p.playbackState != Player.STATE_IDLE) return
+                if (isOnline(ctx)) p.prepare() else handler.postDelayed(this, 3000)
+            }
+        }, 3000)
+        return true
+    }
+
+    private var linksRefreshedAt = 0L
 
     /**
-     * YouTube refused the link (they stop working after a few hours): get new links once and
+     * YouTube refused the link (they stop working after a few hours): get new links (at most every 10 minutes) and
      * carry on from the same second. False = that's not the problem, try something else.
      */
     private fun refreshLinks(error: PlaybackException): Boolean {
         val url = loadedUrl ?: return false
-        if (linksRefreshed || playing != null || error.errorCode != PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS) return false
-        linksRefreshed = true
+        if ((linksRefreshedAt > 0 && android.os.SystemClock.elapsedRealtime() - linksRefreshedAt < 10 * 60_000L) || playing != null || error.errorCode != PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS) return false
+        linksRefreshedAt = android.os.SystemClock.elapsedRealtime()
         scope.launch {
             val info = try { com.ali.mushahad.next.data.Repo.streamInfo(url, fresh = true) } catch (_: Exception) { null }
             if (loadedUrl != url) return@launch // you moved on to another video
@@ -267,8 +310,8 @@ object Players {
     private fun startWatchdog(p: ExoPlayer) {
         val token = ++watchToken
         handler.postDelayed({
-            if (token == watchToken && p.playWhenReady && p.playbackState != Player.STATE_READY &&
-                p.playbackState != Player.STATE_ENDED && p.currentPosition < 500
+            if (token == watchToken && p.playWhenReady && p.playbackState == Player.STATE_BUFFERING &&
+                p.currentPosition < 500
             ) fallBack(p)
         }, 12_000)
     }
@@ -463,7 +506,8 @@ object Players {
         }
         lastInfo = info
         playing = null
-        linksRefreshed = false
+        linksRefreshedAt = 0L
+        netTries = 0
         fallbackStep = 0
         mainError.value = null
         startTracking(vid)
@@ -591,7 +635,9 @@ object Players {
         val pos = p.currentPosition
         val wasPlaying = p.playWhenReady
         fallbackStep = 0
-        p.setMediaSource(withCaption(base), pos)
+        // a live stream starts from now, not from where it was
+        if (info.streamType == org.schabi.newpipe.extractor.stream.StreamType.LIVE_STREAM) p.setMediaSource(withCaption(base))
+        else p.setMediaSource(withCaption(base), pos)
         p.prepare()
         p.playWhenReady = wasPlaying
         startWatchdog(p)

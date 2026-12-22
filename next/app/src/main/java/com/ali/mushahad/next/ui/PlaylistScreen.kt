@@ -57,7 +57,6 @@ import kotlinx.coroutines.launch
 fun openPlaylist(ref: PlaylistRef) {
     AppState.playlistOpen.value = ref
     AppState.watchOpen.value = false
-    AppState.searchOpen.value = false
 }
 
 // ------------------------------------------------------------------ playlist page

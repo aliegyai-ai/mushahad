@@ -22,6 +22,8 @@ object Store {
     /** 👎 videos: kept on the phone only (nothing is sent anywhere). */
     val disliked = mutableStateListOf<String>()
     val playlists = mutableStateListOf<Playlist>()
+    /** Shorts already played (oldest first): new ones come before them. */
+    private val seenShorts = LinkedHashSet<String>()
     val autoplay = mutableStateOf(true)
     val backgroundPlay = mutableStateOf(true)
     val pip = mutableStateOf(true)
@@ -45,6 +47,7 @@ object Store {
         }
         disliked.addAll(readArray("disliked.json").map { it.optString("url") })
         playlists.addAll(readArray("playlists.json").map { Playlist.fromJson(it) })
+        seenShorts.addAll(readArray("seen_shorts.json").map { it.optString("url") })
         val prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
         noMusic.value = prefs.getBoolean("noMusic", true)
         previewOnWifiOnly.value = prefs.getBoolean("previewWifi", false)
@@ -143,6 +146,21 @@ object Store {
     }
 
     private fun saveDisliked() = save("disliked.json", disliked.map { org.json.JSONObject().put("url", it) })
+
+    fun shortSeen(url: String) {
+        synchronized(seenShorts) {
+            seenShorts.remove(url)
+            seenShorts.add(url)
+            while (seenShorts.size > 1500) seenShorts.remove(seenShorts.first())
+            save("seen_shorts.json", seenShorts.map { org.json.JSONObject().put("url", it) })
+        }
+    }
+
+    fun unseenFirst(list: List<Vid>): List<Vid> {
+        val seen = synchronized(seenShorts) { seenShorts.toHashSet() }
+        val (old, new) = list.partition { it.url in seen }
+        return new + old
+    }
 
     // ---- playlists ----
 

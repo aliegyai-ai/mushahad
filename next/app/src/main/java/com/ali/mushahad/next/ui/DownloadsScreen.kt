@@ -128,7 +128,7 @@ fun DownloadListPanel() {
                 ask()
                 req.second.forEach { v -> Downloads.enqueue(context, v, h) }
                 close()
-                AppState.downloadsOpen.value = true
+                AppState.openDownloads()
             }
         }
     }

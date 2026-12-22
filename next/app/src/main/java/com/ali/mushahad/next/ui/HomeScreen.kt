@@ -85,7 +85,6 @@ fun openVideo(vid: Vid, soundOnly: Boolean = false) {
     if (vid.isShort && !vid.isLive) {
         // shorts open in the vertical shorts player, like YouTube
         val list = (listOf(vid) + AppState.homeShorts.value).distinctBy { it.url }
-        AppState.searchOpen.value = false
         AppState.openShorts(list, 0)
         return
     }
@@ -94,8 +93,7 @@ fun openVideo(vid: Vid, soundOnly: Boolean = false) {
     else Players.queueIndex.value = Players.queue.value.indexOfFirst { it.url == vid.url }
     Players.soundOnlyUrl = if (soundOnly) vid.url else null
     switchTo(vid)
-    AppState.watchOpen.value = true
-    AppState.searchOpen.value = false
+    AppState.watchOpen.value = true // on top of the page you were on (search results stay under it)
 }
 
 /** Makes [vid] the current video; whatever was playing stops at once. */
@@ -305,7 +303,9 @@ fun HomeScreen() {
         }
     }
     val watchOpen by AppState.watchOpen
-    LaunchedEffect(entries) {
+    // starts over when you come back from a video or from another app
+    val covered = watchOpen || AppState.pageOpen()
+    LaunchedEffect(entries, covered, AppState.resumeTick.value) {
         var job: Job? = null
         snapshotFlow {
             val info = listState.layoutInfo
@@ -324,7 +324,7 @@ fun HomeScreen() {
             val url = key?.removePrefix("v:")?.takeIf { it != AppState.hiddenNote.value?.vid?.url }
             previewUrl = url
             val allowed = !Store.previewOnWifiOnly.value || Players.isOnUnmeteredNetwork(context)
-            if (url != null && allowed && !AppState.watchOpen.value) {
+            if (url != null && allowed && !covered) {
                 job = launch {
                     try {
                         val info = Repo.streamInfo(url)
@@ -393,6 +393,7 @@ fun HomeScreen() {
                                 onToggleMute = {
                                     muted = !muted
                                     previewPlayer.volume = if (muted) 0f else 1f
+                                    if (!muted) Players.main(context).pause() // one sound at a time
                                     pinned = if (muted) null else e.vid
                                 },
                                 ccOn = previewCc,
@@ -424,6 +425,7 @@ fun HomeScreen() {
                     onToggleMute = {
                         muted = !muted
                         previewPlayer.volume = if (muted) 0f else 1f
+                        if (!muted) Players.main(context).pause()
                     },
                     onToggleCc = { togglePreviewCc() },
                     onClose = {
@@ -548,7 +550,10 @@ fun VideoCard(
                 IconBtn(Ic.MORE_H, "خيارات أخرى", G.text, 44.dp, 24.dp) { AppState.sheetFor.value = vid }
             }
             Row(Modifier.fillMaxWidth().padding(start = 46.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconBtn(Ic.LIKE, "أعجبني", G.text, 44.dp, 24.dp, filled = liked) { Store.toggleLike(vid.url, vid) }
+                IconBtn(Ic.LIKE, "أعجبني", G.text, 44.dp, 24.dp, filled = liked) {
+                    if (!liked) com.ali.mushahad.next.data.Taste.liked(vid)
+                    Store.toggleLike(vid.url, vid)
+                }
                 IconBtn(Ic.COMMENT, "التعليقات", G.text, 44.dp, 24.dp) { openVideo(vid) }
                 IconBtn(Ic.SAVE, "حفظ", G.text, 44.dp, 24.dp, filled = saved) { Store.toggleSaved(vid) }
             }
@@ -597,7 +602,6 @@ fun ShortsGrid(shorts: List<Vid>) {
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)).background(G.surface).padding(bottom = 4.dp)) {
         Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Shorts", style = G.t(22, FontWeight.Bold, line = 1.2f), modifier = Modifier.weight(1f).padding(vertical = 10.dp))
-            IconBtn(Ic.MORE_H, "خيارات", G.text, 44.dp, 26.dp, filled = true) { }
         }
         shorts.chunked(2).forEach { row ->
             Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {

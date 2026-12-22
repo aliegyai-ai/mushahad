@@ -60,8 +60,7 @@ class MainActivity : ComponentActivity() {
     /** The download notification opens the downloads page. */
     private fun handle(intent: android.content.Intent?) {
         if (intent?.getBooleanExtra("openDownloads", false) == true) {
-            com.ali.mushahad.next.ui.AppState.downloadsOpen.value = true
-            com.ali.mushahad.next.ui.AppState.watchOpen.value = false
+            com.ali.mushahad.next.ui.AppState.openDownloads()
         }
     }
 

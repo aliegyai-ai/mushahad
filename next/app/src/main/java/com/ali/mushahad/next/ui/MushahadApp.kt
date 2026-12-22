@@ -97,6 +97,7 @@ fun MushahadApp(landscape: MutableState<Boolean>) {
             playlistOpen != null -> AppState.playlistOpen.value = null
             channelOpen != null -> AppState.channelOpen.value = null
             searchOpen -> AppState.searchOpen.value = false
+            tab == Tab.SHORTS -> AppState.leaveShorts()
             else -> AppState.tab.value = Tab.HOME
         }
     }
@@ -110,11 +111,10 @@ fun MushahadApp(landscape: MutableState<Boolean>) {
         return
     }
 
+    val pageOpen = AppState.pageOpen()
     Box(Modifier.fillMaxSize().background(G.bg)) {
         Column(Modifier.fillMaxSize()) {
             // a page on top (channel, settings, a list…) brings its own top bar, like YouTube
-            val pageOpen = searchOpen || channelOpen != null || playlistOpen != null || downloadsOpen ||
-                settingsOpen || libraryOpen != null || exploreOpen != null
             if (!pageOpen && TOP_TABS.any { it.first == tab }) TopHeader(tab)
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 // tabs cross-fade instead of jumping
@@ -125,7 +125,7 @@ fun MushahadApp(landscape: MutableState<Boolean>) {
                 ) { t ->
                     when (t) {
                         Tab.HOME -> HomeScreen()
-                        Tab.SHORTS -> ShortsScreen()
+                        Tab.SHORTS -> androidx.compose.runtime.key(AppState.shortsRequest.value) { ShortsScreen() }
                         Tab.SUBS -> SubscriptionsScreen()
                         Tab.MUSIC -> MusicScreen()
                         Tab.LIVE -> LiveScreen()
@@ -193,7 +193,8 @@ fun MushahadApp(landscape: MutableState<Boolean>) {
         }
 
         // floating mini player (drag it, fling it away, tap to reopen)
-        if (nowPlaying != null && !watchOpen && tab != Tab.SHORTS) {
+        // (Shorts pause it, so there it only shows on a page opened over them)
+        if (nowPlaying != null && !watchOpen && (tab != Tab.SHORTS || pageOpen)) {
             androidx.compose.runtime.key(nowPlaying?.url) { FloatingMiniPlayer() }
         }
 
@@ -228,7 +229,7 @@ private fun TopHeader(current: Tab) {
             Logo()
             Spacer(Modifier.weight(1f))
             IconBtn(Ic.BELL, "الإشعارات", G.text, 48.dp, 25.dp) { goTab(Tab.SUBS) }
-            IconBtn(Ic.SEARCH, "بحث", G.text, 48.dp, 25.dp) { AppState.searchOpen.value = true }
+            IconBtn(Ic.SEARCH, "بحث", G.text, 48.dp, 25.dp) { AppState.openSearch() }
         }
         LiquidTabs(TOP_TABS, current)
     }
@@ -365,18 +366,7 @@ fun Logo() {
     }
 }
 
-private fun goTab(t: Tab) {
-    if (t == Tab.SHORTS) AppState.shortsList.value = emptyList()
-    AppState.tab.value = t
-    AppState.searchOpen.value = false
-    AppState.watchOpen.value = false
-    AppState.channelOpen.value = null
-    AppState.playlistOpen.value = null
-    AppState.downloadsOpen.value = false
-    AppState.settingsOpen.value = false
-    AppState.libraryOpen.value = null
-    AppState.exploreOpen.value = null
-}
+private fun goTab(t: Tab) = AppState.goTab(t)
 
 /** Icons only, filled when selected — like YouTube. */
 @Composable
