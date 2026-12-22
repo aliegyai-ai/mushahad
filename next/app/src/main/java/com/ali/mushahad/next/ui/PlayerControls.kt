@@ -226,7 +226,9 @@ fun PlayerControls(player: ExoPlayer, landscape: Boolean, onMinimize: () -> Unit
                                     Modifier.size(68.dp).clip(CircleShape).background(Color(0x40000000))
                                         .clickable {
                                             if (player.playbackState == Player.STATE_ENDED) player.seekTo(0)
-                                            if (player.isPlaying) player.pause() else { player.prepare(); player.play() }
+                                            // it failed, or never got here: load it again
+                                            if (Players.loadedUrl == null || Players.mainError.value != null) Players.retry()
+                                            else if (player.isPlaying) player.pause() else { player.prepare(); player.play() }
                                             lastTouch = System.currentTimeMillis()
                                         },
                                     contentAlignment = Alignment.Center

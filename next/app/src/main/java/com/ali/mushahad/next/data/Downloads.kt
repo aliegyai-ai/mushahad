@@ -95,6 +95,9 @@ object Downloads {
 
     /** Finished download of this video (any quality), if there is one. */
     fun doneFor(url: String) = list.firstOrNull { it.vid.url == url && it.state == "done" }
+    /** Finished download with a picture (the best quality), or the sound-only one. */
+    fun videoFor(url: String) = list.filter { it.vid.url == url && it.state == "done" && !it.audioOnly }.maxByOrNull { it.height }
+    fun soundFor(url: String) = list.firstOrNull { it.vid.url == url && it.state == "done" && it.audioOnly }
     fun anyFor(url: String) = list.firstOrNull { it.vid.url == url }
 
     // ---------------------------------------------------------------- choosing streams
@@ -232,12 +235,18 @@ class DownloadService : Service() {
     }
 
     private suspend fun run(d: Download) {
-        val info = Repo.streamInfo(d.vid.url)
+        // always new links: the ones from when it was queued or paused may have stopped working
+        val info = Repo.streamInfo(d.vid.url, fresh = true)
         val audio = Downloads.audioStream(info) ?: error("مفيش صوت للفيديو ده")
         val video = if (d.audioOnly) null else (Downloads.videoStream(info, d.height) ?: error("الجودة دي مش متاحة"))
         val aLen = length(audio.content)
         val vLen = video?.let { length(it.content) } ?: 0L
         val total = aLen + vLen
+        // a different version than the half we have (another sound language, a re-encode…): start over, don't mix them
+        if (d.total > 0 && total != d.total) {
+            if (d.videoFile.isNotBlank()) File(d.videoFile).delete()
+            File(d.audioFile).delete()
+        }
         Downloads.update(d.id) { it.copy(total = total) }
         var doneBefore = 0L
         if (video != null) {

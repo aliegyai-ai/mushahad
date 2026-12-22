@@ -358,6 +358,7 @@ fun SettingsScreen() {
             item { SettingSwitch("دبلجة عربية تلقائية", "لو الفيديو مش عربي وليه دبلجة عربية على يوتيوب، يشتغل بالعربي على طول", Store.autoDub.value) { Store.setAutoDub(context, it) } }
             item { SettingSwitch("ترجمة عربية لو مفيش دبلجة", "الفيديو اللي مش عربي ومالوش دبلجة تظهر عليه ترجمة عربية مكتوبة", Store.autoArSubs.value) { Store.setAutoArSubs(context, it) } }
             item { Section("الاقتراحات", 0) }
+            item { SettingSwitch("إخفاء فيديوهات المزيكا", "الأغاني والكليبات متظهرش في الاقتراحات (إلا من القنوات اللي مشترك فيها)", Store.noMusic.value) { toggleHideMusic(context) } }
             item {
                 var confirm by remember { mutableStateOf(false) }
                 Row(Modifier.fillMaxWidth().clickable { confirm = true }.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -412,7 +413,6 @@ fun ItemSheet() {
             Spacer(Modifier.height(8.dp))
             val rows = listOf(
                 Triple(Ic.PLAY, "تشغيل") { openVideo(v) },
-                Triple(Ic.MUSIC_OFF, "تشغيل بدون موسيقى") { Store.setNoMusic(context, true); openVideo(v) },
                 Triple(Ic.SAVE, if (Store.isSaved(v.url)) "شيله من المحفوظة" else "حفظ") { Store.toggleSaved(v) },
                 Triple(Ic.PLAYLIST, "أضف لقايمة تشغيل") { AppState.addToPlaylist.value = v },
                 Triple(Ic.DOWNLOAD, if (com.ali.mushahad.next.data.Downloads.doneFor(v.url) != null) "متنزّل ✓ (افتح التنزيلات)" else "تنزيل") {
@@ -431,10 +431,9 @@ fun ItemSheet() {
                         .padding(horizontal = 14.dp, vertical = 13.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    val hi = path == Ic.MUSIC_OFF
-                    Icon(Ic.of(path, filled = path == Ic.PLAY), null, tint = if (hi) G.accent else G.text, modifier = Modifier.size(21.dp))
+                    Icon(Ic.of(path, filled = path == Ic.PLAY), null, tint = G.text, modifier = Modifier.size(21.dp))
                     Spacer(Modifier.width(16.dp))
-                    Text(label, style = G.t(14, color = if (hi) G.accent else G.text))
+                    Text(label, style = G.t(14, color = G.text))
                 }
             }
         }

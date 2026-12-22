@@ -273,7 +273,7 @@ private fun TvHome(open: (Vid) -> Unit) {
     }
     LaunchedEffect(Unit) {
         val cached = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { Store.loadHome() }
-        if (cached != null && cached.entries.isNotEmpty()) rows = build(cached.entries, cached.shorts)
+        if (cached != null && cached.entries.isNotEmpty()) rows = build(Repo.withoutMusic(cached.entries), cached.shorts.filterNot(Repo::musicHidden))
         try {
             val home = Repo.home()
             AppState.homeEntries.value = home.entries
@@ -734,7 +734,7 @@ private fun TvSettings() {
             TvOption("دبلجة عربية تلقائية", onOff(Store.autoDub.value), modifier = Modifier.focusRequester(first)) { Store.setAutoDub(context, !Store.autoDub.value) }
             TvOption("ترجمة عربية لو مفيش دبلجة", onOff(Store.autoArSubs.value)) { Store.setAutoArSubs(context, !Store.autoArSubs.value) }
             TvOption("تشغيل الفيديو التالي تلقائياً", onOff(Store.autoplay.value)) { Store.setAutoplay(context, !Store.autoplay.value) }
-            TvOption("إخفاء فيديوهات المزيكا", onOff(Store.noMusic.value)) { Store.setNoMusic(context, !Store.noMusic.value) }
+            TvOption("إخفاء فيديوهات المزيكا", onOff(Store.noMusic.value)) { toggleHideMusic(context) }
             Spacer(Modifier.height(14.dp))
             Text("الجودة الافتراضية", style = G.t(20, FontWeight.Bold, line = 1.2f), modifier = Modifier.padding(start = 20.dp, bottom = 4.dp))
             listOf(360 to "360p  (توفير كبير)", 480 to "480p", 720 to "720p", 1080 to "1080p", 0 to "تلقائي (أعلى جودة)").forEach { (q, label) ->

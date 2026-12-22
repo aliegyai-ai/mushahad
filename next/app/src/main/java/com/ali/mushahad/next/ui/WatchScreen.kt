@@ -71,7 +71,7 @@ fun WatchScreen(landscape: Boolean) {
 
     LaunchedEffect(vid.url) {
         // downloaded: start right away from the phone, details load if there's internet
-        if (Players.loadedUrl != vid.url && com.ali.mushahad.next.data.Downloads.doneFor(vid.url) != null) {
+        if (Players.loadedUrl != vid.url && Players.downloadFor(context, vid.url) != null) {
             if (Players.playOffline(context, vid)) Store.addHistory(vid)
         }
         try {
@@ -84,7 +84,7 @@ fun WatchScreen(landscape: Boolean) {
             Store.addHistory(full)
         } catch (e: Exception) {
             // no internet but the video is downloaded: that's fine, no error box
-            if (com.ali.mushahad.next.data.Downloads.doneFor(vid.url) == null) error = e.message ?: "خطأ"
+            if (Players.loadedUrl != vid.url) error = e.message ?: "خطأ"
         }
         try { comments = Repo.comments(vid.url) } catch (_: Exception) { }
     }
@@ -100,9 +100,11 @@ fun WatchScreen(landscape: Boolean) {
         Column(Modifier.fillMaxSize()) {
             // pinned player: always a 16:9 box at the top, the page scrolls under it
             Box(Modifier.statusBarsPadding().fillMaxWidth().aspectRatio(16f / 9f).background(Color.Black)) {
-                Img(vid.thumb, Modifier.fillMaxSize())
                 PlayerSurface(player, Modifier.fillMaxSize())
-                if (info == null && error == null && com.ali.mushahad.next.data.Downloads.doneFor(vid.url) == null) {
+                // until this video is in the player, its picture covers what was there before
+                val waiting = Players.loadedUrl != vid.url
+                if (waiting) Img(vid.thumb, Modifier.fillMaxSize())
+                if (waiting && error == null && Players.mainError.value == null) {
                     CircularProgressIndicator(color = G.accent, modifier = Modifier.align(Alignment.Center).size(40.dp))
                 }
                 PlayerControls(player, landscape = false, onMinimize = { AppState.watchOpen.value = false }, modifier = Modifier.fillMaxSize())
@@ -132,10 +134,11 @@ fun WatchScreen(landscape: Boolean) {
                             modifier = Modifier.clickable { showDescription = true }
                         )
                         val playError = Players.mainError.value
-                        if (error != null || playError != null) {
+                        val loadError = error != null && Players.loadedUrl != vid.url // ▶ may have got it since
+                        if (loadError || playError != null) {
                             Spacer(Modifier.height(8.dp))
                             Text(
-                                if (error != null) "معرفناش نجيب الفيديو ده. اتأكد من النت وجرّب تاني." else playError!!,
+                                if (loadError) "معرفناش نجيب الفيديو ده. اتأكد من النت، ودوس ▶ علشان تجرّب تاني." else playError!!,
                                 style = G.t(13, color = Color(0xFFFF9C9C))
                             )
                         }
@@ -189,7 +192,9 @@ fun WatchScreen(landscape: Boolean) {
                     }
                 }
                 if (Players.queue.value.isNotEmpty()) item(key = "queue") { Box(Modifier.padding(horizontal = 12.dp)) { QueueCard() } }
-                val related = info?.relatedItems?.filterIsInstance<StreamInfoItem>()?.map { Vid.from(it) }?.filter(Repo::isClean) ?: emptyList()
+                val related = info?.relatedItems?.filterIsInstance<StreamInfoItem>()?.map { Vid.from(it) }?.filter(Repo::isClean)
+                    // under a song, songs are what you'd expect
+                    ?.let { l -> if (com.ali.mushahad.next.data.Filters.isMusic(vid.title, vid.channel)) l else l.filterNot(Repo::musicHidden) } ?: emptyList()
                 val (rShorts, rVids) = related.uniq().partition { it.isShort }
                 items(rVids.take(4), key = { "r:" + it.url }) { r -> VideoCard(r) }
                 if (rShorts.size >= 2) item(key = "rshorts") { ShortsRow(rShorts.take(12)) }
@@ -365,7 +370,7 @@ private fun ChannelRow(vid: Vid, info: StreamInfo?) {
 
 /**
  * YouTube's single row under the title: channel picture + subscribe, then icons only —
- * like · dislike · share · download · ⋯ (save, «بدون موسيقى» and the description live in ⋯).
+ * like · dislike · share · download · ⋯ (save, «إخفاء المزيكا» and the description live in ⋯).
  */
 @Composable
 private fun ActionRow(vid: Vid, info: StreamInfo?, onMenu: () -> Unit) {
@@ -447,8 +452,8 @@ private fun WatchMenu(vid: Vid, onDescription: () -> Unit, onClose: () -> Unit) 
                 onClose(); AppState.addToPlaylist.value = vid
             }
             // stays open so you see it switch
-            MenuRow(Ic.MUSIC_OFF, if (noMusic) "بدون موسيقى · مفعّل" else "بدون موسيقى · متوقف", highlight = noMusic) {
-                Store.setNoMusic(context, !noMusic)
+            MenuRow(Ic.MUSIC_OFF, if (noMusic) "إخفاء فيديوهات المزيكا · مفعّل" else "إخفاء فيديوهات المزيكا · متوقف", highlight = noMusic) {
+                toggleHideMusic(context)
             }
             MenuRow(Ic.MENU, "الوصف") { onClose(); onDescription() }
         }

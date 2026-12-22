@@ -167,7 +167,7 @@ fun DownloadsScreen() {
             }
             items(items, key = { it.id }) { d ->
                 Row(
-                    Modifier.fillMaxWidth().clickable(enabled = d.state == "done") { openVideo(d.vid) }.padding(horizontal = 12.dp, vertical = 8.dp),
+                    Modifier.fillMaxWidth().clickable(enabled = d.state == "done") { openVideo(d.vid, soundOnly = d.audioOnly) }.padding(horizontal = 12.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Box(Modifier.width(128.dp).aspectRatio(16f / 9f).clip(RoundedCornerShape(10.dp)).background(G.surface2)) {

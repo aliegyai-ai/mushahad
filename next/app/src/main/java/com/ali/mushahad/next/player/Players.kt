@@ -4,7 +4,9 @@ import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import androidx.annotation.OptIn
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
@@ -39,7 +41,7 @@ object Players {
     val nowPlaying = mutableStateOf<Vid?>(null)
 
     /** URL of what is actually loaded in the main player. */
-    var loadedUrl: String? = null
+    var loadedUrl by mutableStateOf<String?>(null)
         private set
 
     private val dataSource by lazy {
@@ -109,6 +111,7 @@ object Players {
     /** Loads and plays a video even when the watch page is closed (mini player / background). */
     fun playVid(vid: Vid) {
         val ctx = appContext ?: return
+        if (loadedUrl != vid.url) leaveCurrent(stop = false)
         nowPlaying.value = vid
         if (playOffline(ctx, vid)) {
             com.ali.mushahad.next.data.Store.addHistory(vid)
@@ -122,16 +125,48 @@ object Players {
                 if (loadedUrl != vid.url) playMain(ctx, full, info)
                 com.ali.mushahad.next.data.Store.addHistory(full)
             } catch (e: Exception) {
-                mainError.value = "معرفناش نشغّل الفيديو ده. اتأكد من النت."
+                if (nowPlaying.value?.url == vid.url && loadedUrl != vid.url) {
+                    mainPlayer?.let { it.stop(); it.clearMediaItems() } // don't leave the old video under this title
+                    mainError.value = "معرفناش نشغّل الفيديو ده. اتأكد من النت."
+                }
             }
         }
     }
 
+    /**
+     * Another video was picked: the old one goes quiet right away instead of playing on under the
+     * new title while that one loads. [stop] also empties the player; in the background we only
+     * pause, so the notification (and with it the right to keep playing) stays.
+     */
+    fun leaveCurrent(stop: Boolean) {
+        val p = mainPlayer ?: return
+        commitWatch()
+        watchToken++
+        if (stop) { p.stop(); p.clearMediaItems() } else if (p.playbackState != Player.STATE_ENDED) p.pause()
+        loadedUrl = null
+        playing = null
+        lastInfo = null
+        upNext.value = null
+        mainError.value = null
+    }
+
+    /** ▶ on a video that failed (or never loaded): get it again, from where it was. */
+    fun retry() {
+        val v = nowPlaying.value ?: return
+        val pos = if (loadedUrl == v.url) mainPlayer?.currentPosition ?: 0L else 0L
+        com.ali.mushahad.next.data.Repo.forget(v.url)
+        leaveCurrent(stop = true)
+        if (pos > 0 && !v.isLive) startAt = v.url to pos
+        playVid(v)
+    }
+
     private fun pickUpNext(info: StreamInfo) {
         val watched = com.ali.mushahad.next.data.Store.history.take(200).map { it.url }.toHashSet()
+        // listening to music? then the next one may be music too
+        val musicNow = com.ali.mushahad.next.data.Filters.isMusic(info.name.orEmpty(), info.uploaderName.orEmpty())
         upNext.value = info.relatedItems.filterIsInstance<org.schabi.newpipe.extractor.stream.StreamInfoItem>()
             .map { Vid.from(it) }
-            .filter { !it.isShort && !it.isLive && it.url !in watched && com.ali.mushahad.next.data.Repo.isClean(it) }
+            .filter { !it.isShort && !it.isLive && it.url !in watched && com.ali.mushahad.next.data.Repo.isClean(it) && (musicNow || !com.ali.mushahad.next.data.Repo.musicHidden(it)) }
             .firstOrNull()
     }
 
@@ -146,7 +181,9 @@ object Players {
             true
         )
         p.addListener(object : Player.Listener {
-            override fun onPlayerError(error: PlaybackException) = fallBack(p)
+            override fun onPlayerError(error: PlaybackException) {
+                if (!refreshLinks(error)) fallBack(p)
+            }
 
             override fun onPlaybackStateChanged(state: Int) {
                 if (state == Player.STATE_READY) mainError.value = null
@@ -172,16 +209,38 @@ object Players {
         shortsPlayer2 = it
     }
 
-    private fun build(context: Context) = ExoPlayer.Builder(context.applicationContext)
+    private fun build(context: Context) = ExoPlayer.Builder(context.applicationContext, CaptionRenderers(context.applicationContext))
         .setHandleAudioBecomingNoisy(true)
         .build()
 
     private val handler = android.os.Handler(android.os.Looper.getMainLooper())
     private var watchToken = 0
 
+    private var linksRefreshed = false
+
+    /**
+     * YouTube refused the link (they stop working after a few hours): get new links once and
+     * carry on from the same second. False = that's not the problem, try something else.
+     */
+    private fun refreshLinks(error: PlaybackException): Boolean {
+        val url = loadedUrl ?: return false
+        if (linksRefreshed || playing != null || error.errorCode != PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS) return false
+        linksRefreshed = true
+        scope.launch {
+            val info = try { com.ali.mushahad.next.data.Repo.streamInfo(url, fresh = true) } catch (_: Exception) { null }
+            if (loadedUrl != url) return@launch // you moved on to another video
+            if (info != null) {
+                lastInfo = info
+                chosenCaption.value = chosenCaption.value?.let { c -> captions().firstOrNull { it.tag == c.tag && it.auto == c.auto } }
+            }
+            if (info == null || !reloadKeepingPosition()) mainPlayer?.let { fallBack(it) }
+        }
+        return true
+    }
+
     /** Try simpler streams before giving up: 480p, then the single muxed (360p) file. */
     private fun fallBack(p: ExoPlayer) {
-        if (loadedUrl != null && com.ali.mushahad.next.data.Downloads.doneFor(loadedUrl!!) != null) {
+        if (playing != null) {
             mainError.value = "الملف المتنزّل فيه مشكلة. امسحه من التنزيلات ونزّله تاني."
             return
         }
@@ -193,7 +252,7 @@ object Players {
             else -> null
         }
         if (src == null) {
-            mainError.value = "الفيديو ده مش راضي يشتغل. جرّب تاني بعد شوية."
+            mainError.value = "الفيديو ده مش راضي يشتغل. دوس ▶ علشان تجرّب تاني."
             return
         }
         val pos = p.currentPosition
@@ -297,7 +356,6 @@ object Players {
         return MergingMediaSource(true, local(d.videoFile, meta), local(d.audioFile, null))
     }
 
-    /** Plays a finished download. Returns false if there is none (or its files are gone). */
     // ---- how much of each video you watched (teaches the home page your taste) ----
 
     private var trackVid: Vid? = null
@@ -334,15 +392,45 @@ object Players {
         }
     }
 
+    /** The download playing now (null = from the internet). */
+    private var playing: com.ali.mushahad.next.data.Download? = null
+
+    /** A «صوت بس» download you opened from the downloads page: play the sound even with internet. */
+    var soundOnlyUrl: String? = null
+
+    fun isOnline(context: Context): Boolean {
+        val cm = context.getSystemService(ConnectivityManager::class.java) ?: return false
+        return cm.getNetworkCapabilities(cm.activeNetwork)?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
+    }
+
+    /**
+     * The download to play for this video, if any. A «صوت بس» one doesn't take the picture away:
+     * it's used only when you asked for it, or when there's no internet.
+     */
+    fun downloadFor(context: Context, url: String): com.ali.mushahad.next.data.Download? {
+        val sound = com.ali.mushahad.next.data.Downloads.soundFor(url)
+        if (sound != null && soundOnlyUrl == url) return sound
+        return com.ali.mushahad.next.data.Downloads.videoFor(url) ?: sound?.takeIf { !isOnline(context) }
+    }
+
+    /** Is what's loaded not what [downloadFor] would pick now (sound vs. picture)? */
+    fun wrongVersion(context: Context, url: String): Boolean {
+        if (loadedUrl != url) return false
+        val wantSound = downloadFor(context, url)?.audioOnly == true
+        return wantSound != (playing?.audioOnly == true)
+    }
+
+    /** Plays a finished download. Returns false if there is none (or its files are gone). */
     fun playOffline(context: Context, vid: Vid): Boolean {
-        val d = com.ali.mushahad.next.data.Downloads.doneFor(vid.url) ?: return false
+        val d = downloadFor(context, vid.url) ?: return false
         val player = main(context)
-        startTracking(vid)
         val meta = androidx.media3.common.MediaMetadata.Builder()
             .setTitle(vid.title).setArtist(vid.channel).setDisplayTitle(vid.title)
             .apply { if (vid.thumb.isNotBlank()) setArtworkUri(android.net.Uri.parse(vid.thumb)) }
             .build()
         val src = offlineSource(d, meta) ?: return false
+        startTracking(vid)
+        playing = d
         currentMeta = meta
         lastInfo = null
         fallbackStep = 0
@@ -361,19 +449,21 @@ object Players {
     }
 
     /** Is what's playing now a download (so quality/fallback don't apply)? */
-    fun playingOffline() = loadedUrl != null && lastInfo == null && com.ali.mushahad.next.data.Downloads.doneFor(loadedUrl!!) != null
+    fun playingOffline() = playing != null
 
     /** Video link + where to start it, for the next [playMain] of that same video (used once). */
     var startAt: Pair<String, Long>? = null
 
     fun playMain(context: Context, vid: Vid, info: StreamInfo) {
         val player = main(context)
-        if (com.ali.mushahad.next.data.Downloads.doneFor(vid.url) != null && playOffline(context, vid)) {
+        if (playOffline(context, vid)) {
             lastInfo = info // keep details for «التالي»; picture & sound still come from the phone
             pickUpNext(info)
             return
         }
         lastInfo = info
+        playing = null
+        linksRefreshed = false
         fallbackStep = 0
         mainError.value = null
         startTracking(vid)
@@ -410,6 +500,8 @@ object Players {
         mainPlayer?.stop()
         mainPlayer?.clearMediaItems()
         loadedUrl = null
+        playing = null
+        soundOnlyUrl = null
         nowPlaying.value = null
     }
 
@@ -488,13 +580,14 @@ object Players {
         reloadKeepingPosition()
     }
 
-    private fun reloadKeepingPosition() {
-        val p = mainPlayer ?: return
-        if (loadedUrl != null && com.ali.mushahad.next.data.Downloads.doneFor(loadedUrl!!) != null) return
-        val info = lastInfo ?: return
+    /** False = nothing to reload (a download, or no stream fits). */
+    private fun reloadKeepingPosition(): Boolean {
+        val p = mainPlayer ?: return false
+        if (playing != null) return false
+        val info = lastInfo ?: return false
         val q = chosenQuality.value
         val a = chosenAudio.value
-        val base = (if (q == null) mediaSource(info, maxHeight = mainMaxHeight, meta = currentMeta, audioTrack = a) else mediaSource(info, maxHeight = q, allowHls = false, meta = currentMeta, audioTrack = a)) ?: return
+        val base = (if (q == null) mediaSource(info, maxHeight = mainMaxHeight, meta = currentMeta, audioTrack = a) else mediaSource(info, maxHeight = q, allowHls = false, meta = currentMeta, audioTrack = a)) ?: return false
         val pos = p.currentPosition
         val wasPlaying = p.playWhenReady
         fallbackStep = 0
@@ -502,6 +595,7 @@ object Players {
         p.prepare()
         p.playWhenReady = wasPlaying
         startWatchdog(p)
+        return true
     }
 
     /** Adds a captions track to any source (used by the Shorts players). */

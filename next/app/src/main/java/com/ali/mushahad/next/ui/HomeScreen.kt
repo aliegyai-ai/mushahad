@@ -80,7 +80,8 @@ import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 
-fun openVideo(vid: Vid) {
+/** Opens a video. [soundOnly]: play its «صوت بس» download (from the downloads page). */
+fun openVideo(vid: Vid, soundOnly: Boolean = false) {
     if (vid.isShort && !vid.isLive) {
         // shorts open in the vertical shorts player, like YouTube
         val list = (listOf(vid) + AppState.homeShorts.value).distinctBy { it.url }
@@ -91,9 +92,32 @@ fun openVideo(vid: Vid) {
     // a video opened on its own leaves any playlist that was playing
     if (Players.queue.value.none { it.url == vid.url }) Players.clearQueue()
     else Players.queueIndex.value = Players.queue.value.indexOfFirst { it.url == vid.url }
-    if (Players.nowPlaying.value?.url != vid.url) Players.nowPlaying.value = vid
+    Players.soundOnlyUrl = if (soundOnly) vid.url else null
+    switchTo(vid)
     AppState.watchOpen.value = true
     AppState.searchOpen.value = false
+}
+
+/** Makes [vid] the current video; whatever was playing stops at once. */
+private fun switchTo(vid: Vid) {
+    if (Players.loadedUrl != vid.url || Players.wrongVersion(com.ali.mushahad.next.App.instance, vid.url)) Players.leaveCurrent(stop = true)
+    if (Players.nowPlaying.value?.url != vid.url) Players.nowPlaying.value = vid
+}
+
+/**
+ * «إخفاء فيديوهات المزيكا» on / off. Turning it on clears them from the page at once;
+ * turning it off brings them back with the next refresh.
+ */
+fun toggleHideMusic(context: android.content.Context) {
+    val on = !Store.noMusic.value
+    Store.setNoMusic(context, on)
+    if (on) {
+        AppState.homeEntries.value = Repo.withoutMusic(AppState.homeEntries.value)
+        AppState.homeShorts.value = AppState.homeShorts.value.filterNot(Repo::musicHidden)
+    } else AppState.homeLoaded.value = false
+    android.widget.Toast.makeText(
+        context, if (on) "هنخفي فيديوهات المزيكا من الاقتراحات" else "فيديوهات المزيكا هترجع مع أول تحديث للرئيسية", android.widget.Toast.LENGTH_SHORT
+    ).show()
 }
 
 /**
@@ -147,7 +171,8 @@ fun playQueue(list: List<Vid>, start: Int, name: String) {
     if (l.isEmpty()) return
     val i = start.coerceIn(0, l.size - 1)
     Players.setQueue(l, i, name)
-    if (Players.nowPlaying.value?.url != l[i].url) Players.nowPlaying.value = l[i]
+    Players.soundOnlyUrl = null
+    switchTo(l[i])
     AppState.watchOpen.value = true
     AppState.searchOpen.value = false
     AppState.playlistOpen.value = null
@@ -215,8 +240,8 @@ fun HomeScreen() {
             if (AppState.homeEntries.value.isEmpty()) {
                 val cached = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { Store.loadHome() }
                 if (cached != null && cached.entries.isNotEmpty()) {
-                    AppState.homeEntries.value = cached.entries
-                    AppState.homeShorts.value = cached.shorts
+                    AppState.homeEntries.value = Repo.withoutMusic(cached.entries)
+                    AppState.homeShorts.value = cached.shorts.filterNot(Repo::musicHidden)
                 }
             }
             load()

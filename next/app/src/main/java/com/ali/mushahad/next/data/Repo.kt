@@ -30,17 +30,25 @@ import org.schabi.newpipe.extractor.stream.StreamInfoItem
 object Repo {
     private const val TAG = "Repo"
     private val yt = ServiceList.YouTube
-    private val streamCache = HashMap<String, StreamInfo>()
+    private class Cached(val info: StreamInfo, val at: Long)
+    private val streamCache = HashMap<String, Cached>()
+    /** YouTube's video links stop working after a few hours, so details older than this are fetched again. */
+    private const val CACHE_MS = 2 * 60 * 60_000L
 
-    suspend fun streamInfo(url: String): StreamInfo = withContext(Dispatchers.IO) {
-        synchronized(streamCache) { streamCache[url] }?.let { return@withContext it }
+    /** A video's details and links. [fresh] skips the copy we already have (its links stopped working). */
+    suspend fun streamInfo(url: String, fresh: Boolean = false): StreamInfo = withContext(Dispatchers.IO) {
+        if (!fresh) synchronized(streamCache) { streamCache[url] }
+            ?.takeIf { android.os.SystemClock.elapsedRealtime() - it.at < CACHE_MS }?.let { return@withContext it.info }
         val info = StreamInfo.getInfo(yt, url)
         synchronized(streamCache) {
             if (streamCache.size > 40) streamCache.clear()
-            streamCache[url] = info
+            streamCache[url] = Cached(info, android.os.SystemClock.elapsedRealtime())
         }
         info
     }
+
+    /** Next time this video is opened, get its details again. */
+    fun forget(url: String) { synchronized(streamCache) { streamCache.remove(url) } }
 
     data class Comment(
         val author: String, val text: String, val likes: Int, val avatar: String,
@@ -259,7 +267,7 @@ object Repo {
                 async { gate.withPermit { safe(emptyList()) { shortsFromChannel(ch) } } }
             }
 
-            fun ok(v: Vid) = v.url !in watched && !Taste.isHidden(v.url) && !Taste.disliked(v.channelUrl) && isClean(v)
+            fun ok(v: Vid) = v.url !in watched && !Taste.isHidden(v.url) && !Taste.disliked(v.channelUrl) && isClean(v) && !musicHidden(v)
 
             // ---- quick first feed ----
             launch {
@@ -412,16 +420,22 @@ object Repo {
             .take(4).map { Vid.from(it, ch.name, ch.url).copy(isShort = true, avatar = ch.avatar) }
     }
 
-    /** Words that mark content we never want in the feeds. */
-    private val blocked = listOf(
-        "sexy", "porn", "onlyfans", "nsfw", "18+", "bikini", "lingerie", "twerk", "nude", "naked",
-        "hot girl", "casino", "betting", "1xbet",
-        "سكس", "اغراء", "إغراء", "مثير", "بكيني", "رقص شرقي", "عاري", "مراهنات", "قمار"
-    )
+    fun isClean(v: Vid): Boolean = Filters.isClean(v.title, v.channel)
 
-    fun isClean(v: Vid): Boolean {
-        val t = (v.title + " " + v.channel).lowercase()
-        return blocked.none { t.contains(it) }
+    /**
+     * «إخفاء فيديوهات المزيكا»: keeps music out of what the app *suggests*. Channels you subscribed to,
+     * the «موسيقى» tab and search are your own choice, so they are left alone.
+     */
+    fun musicHidden(v: Vid): Boolean =
+        Store.noMusic.value && Filters.isMusic(v.title, v.channel) && !Store.isSubscribed(v.channelUrl)
+
+    /** The home page without music (when the setting is on); empty rows go too. */
+    fun withoutMusic(entries: List<FeedEntry>): List<FeedEntry> = if (!Store.noMusic.value) entries else entries.mapNotNull { e ->
+        when (e) {
+            is FeedEntry.Video -> e.takeIf { !musicHidden(it.vid) }
+            is FeedEntry.Shelf -> e.copy(vids = e.vids.filterNot(::musicHidden)).takeIf { it.vids.isNotEmpty() }
+            is FeedEntry.Shorts -> e.copy(shorts = e.shorts.filterNot(::musicHidden)).takeIf { it.shorts.isNotEmpty() }
+        }
     }
 
     private fun clean(list: List<Vid>) = list.filter(::isClean)

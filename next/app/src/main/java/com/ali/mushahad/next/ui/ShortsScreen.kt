@@ -254,7 +254,7 @@ fun ShortsScreen() {
                     ShortAction(Ic.SHARE, "مشاركة") {
                         context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, v.url), "مشاركة"))
                     }
-                    ShortAction(Ic.MUSIC_OFF, "بدون\nموسيقى", Store.noMusic.value) { Store.setNoMusic(context, !Store.noMusic.value) }
+                    ShortAction(Ic.MUSIC_OFF, "إخفاء\nالمزيكا", Store.noMusic.value) { toggleHideMusic(context) }
                     Box(
                         Modifier.padding(top = 4.dp).size(44.dp).clip(RoundedCornerShape(10.dp)).background(Color.White).padding(2.dp)
                             .clip(RoundedCornerShape(8.dp)).clickable { player.pause(); paused = true; openChannel(Channel(v.channelUrl, v.channel, v.avatar)) }
