@@ -24,6 +24,8 @@ object Store {
     val playlists = mutableStateListOf<Playlist>()
     /** Shorts already played (oldest first): new ones come before them. */
     private val seenShorts = LinkedHashSet<String>()
+    /** What you searched for, newest first. */
+    val searches = mutableStateListOf<String>()
     val autoplay = mutableStateOf(true)
     val backgroundPlay = mutableStateOf(true)
     val pip = mutableStateOf(true)
@@ -48,6 +50,11 @@ object Store {
         disliked.addAll(readArray("disliked.json").map { it.optString("url") })
         playlists.addAll(readArray("playlists.json").map { Playlist.fromJson(it) })
         seenShorts.addAll(readArray("seen_shorts.json").map { it.optString("url") })
+        searches.addAll(readArray("searches.json").map { it.optString("q") })
+        loadSettings(context)
+    }
+
+    private fun loadSettings(context: Context) {
         val prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
         noMusic.value = prefs.getBoolean("noMusic", true)
         previewOnWifiOnly.value = prefs.getBoolean("previewWifi", false)
@@ -160,6 +167,91 @@ object Store {
         val seen = synchronized(seenShorts) { seenShorts.toHashSet() }
         val (old, new) = list.partition { it.url in seen }
         return new + old
+    }
+
+    // ---- searches ----
+
+    fun addSearch(q: String) {
+        val t = q.trim()
+        if (t.isEmpty()) return
+        searches.removeAll { it.equals(t, ignoreCase = true) }
+        searches.add(0, t)
+        while (searches.size > 30) searches.removeAt(searches.size - 1)
+        saveSearches()
+    }
+
+    fun removeSearch(q: String) { searches.remove(q); saveSearches() }
+    fun clearSearches() { searches.clear(); saveSearches() }
+    private fun saveSearches() = save("searches.json", searches.map { org.json.JSONObject().put("q", it) })
+
+    // ---- backup (see [Backup]) ----
+
+    private val settingKeys = listOf("noMusic", "previewWifi", "autoplay", "background", "pip", "autoDub", "autoArSubs", "resume")
+
+    /** Puts everything kept here into [o]. */
+    fun backup(context: Context, o: org.json.JSONObject) {
+        fun add(name: String, items: List<org.json.JSONObject>) { o.put(name, JSONArray().apply { items.forEach { put(it) } }) }
+        add("subscriptions", subscriptions.map { it.toJson() })
+        add("history", history.map { it.toJson() })
+        add("saved", saved.map { it.toJson() })
+        add("liked", liked.map { u -> likedInfo[u]?.toJson() ?: org.json.JSONObject().put("url", u) })
+        add("playlists", playlists.map { it.toJson() })
+        o.put("disliked", JSONArray(disliked.toList()))
+        o.put("seenShorts", JSONArray(synchronized(seenShorts) { seenShorts.toList() }))
+        o.put("searches", JSONArray(searches.toList()))
+        val prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
+        o.put("settings", org.json.JSONObject().apply { settingKeys.forEach { k -> if (prefs.contains(k)) put(k, prefs.getBoolean(k, true)) } })
+    }
+
+    /** Adds what [o] has to what's here; nothing is removed. */
+    fun restore(context: Context, o: org.json.JSONObject): Repo.ImportResult {
+        fun objects(name: String): List<org.json.JSONObject> =
+            o.optJSONArray(name)?.let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it) } } ?: emptyList()
+        fun texts(name: String): List<String> =
+            o.optJSONArray(name)?.let { a -> (0 until a.length()).map { a.optString(it) }.filter { it.isNotBlank() } } ?: emptyList()
+
+        val subs = addSubscriptions(objects("subscriptions").map { Channel.fromJson(it) })
+        val hist = importHistory(objects("history").map { Vid.fromJson(it) }.filter { it.url.isNotBlank() })
+
+        val haveSaved = saved.map { it.url }.toHashSet()
+        saved.addAll(objects("saved").map { Vid.fromJson(it) }.filter { it.url.isNotBlank() && haveSaved.add(it.url) })
+        save("saved.json", saved.map { it.toJson() })
+
+        // likes are kept oldest first, so the ones from the file go before today's
+        val haveLiked = (liked + disliked).toHashSet()
+        val likes = objects("liked").filter { it.optString("url").isNotBlank() && haveLiked.add(it.optString("url")) }
+        likes.forEach { if (it.has("title")) likedInfo[it.optString("url")] = Vid.fromJson(it) }
+        liked.addAll(0, likes.map { it.optString("url") })
+        saveLiked()
+        disliked.addAll(0, texts("disliked").filter { haveLiked.add(it) })
+        saveDisliked()
+
+        var lists = 0
+        objects("playlists").map { Playlist.fromJson(it) }.forEach { p ->
+            val i = playlists.indexOfFirst { it.id == p.id || (p.sourceUrl.isNotBlank() && it.sourceUrl == p.sourceUrl) }
+            if (i < 0) { playlists.add(p); lists++ }
+            else playlists[i] = playlists[i].copy(items = (playlists[i].items + p.items).distinctBy { it.url })
+        }
+        savePlaylists()
+
+        synchronized(seenShorts) {
+            val now = seenShorts.toList()
+            seenShorts.clear()
+            seenShorts.addAll((texts("seenShorts").filter { it !in now } + now).takeLast(1500))
+            save("seen_shorts.json", seenShorts.map { org.json.JSONObject().put("url", it) })
+        }
+        searches.addAll(texts("searches").filter { q -> searches.none { it.equals(q, ignoreCase = true) } })
+        while (searches.size > 30) searches.removeAt(searches.size - 1)
+        saveSearches()
+
+        o.optJSONObject("settings")?.let { s ->
+            context.getSharedPreferences("settings", Context.MODE_PRIVATE).edit().apply {
+                settingKeys.forEach { k -> if (s.has(k)) putBoolean(k, s.optBoolean(k, true)) }
+            }.apply()
+            loadSettings(context)
+            if (s.has("resume")) Resume.on.value = s.optBoolean("resume", true)
+        }
+        return Repo.ImportResult(subs, hist, lists)
     }
 
     // ---- playlists ----
@@ -275,11 +367,10 @@ object Store {
     }
 
     private fun readArray(name: String): List<org.json.JSONObject> = try {
-        val f = File(dir, name)
-        if (!f.exists()) emptyList() else {
-            val arr = JSONArray(f.readText())
+        SafeFile.read(File(dir, name)) { text ->
+            val arr = JSONArray(text)
             (0 until arr.length()).map { arr.getJSONObject(it) }
-        }
+        } ?: emptyList()
     } catch (e: Exception) {
         emptyList()
     }
@@ -287,9 +378,7 @@ object Store {
     private fun save(name: String, items: List<org.json.JSONObject>) {
         val arr = JSONArray()
         items.forEach { arr.put(it) }
-        val tmp = File(dir, "$name.tmp")
-        tmp.writeText(arr.toString())
-        tmp.renameTo(File(dir, name))
+        SafeFile.write(File(dir, name), arr.toString())
     }
 
     // ---- last home feed, shown instantly on the next launch ----

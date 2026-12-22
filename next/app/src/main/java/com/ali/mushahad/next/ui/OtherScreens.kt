@@ -60,77 +60,181 @@ import kotlinx.coroutines.launch
 
 // ------------------------------------------------------------------ Search
 
+private val SEARCH_FILTERS = listOf("" to "الكل", "videos" to "فيديوهات", "channels" to "قنوات", "playlists" to "قوايم")
+
 @Composable
 fun SearchScreen() {
     var query by AppState.searchQuery
     var result by AppState.searchResult
+    var asked by AppState.searchedFor
+    var filter by AppState.searchFilter
+    /** You're writing: show suggestions (or old searches) instead of the results. */
+    var typing by remember { mutableStateOf(result == null) }
+    var suggestions by remember { mutableStateOf<List<String>>(emptyList()) }
     var failed by remember { mutableStateOf(false) }
+    var loading by remember { mutableStateOf(false) }
+    var moreFailed by remember { mutableStateOf(false) }
+    var moreTry by remember { mutableStateOf(0) }
     var job by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     val keyboard = androidx.compose.ui.platform.LocalFocusManager.current
-    var loading by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val focus = remember { FocusRequester() }
     // back from a result: keep the keyboard away
     LaunchedEffect(Unit) { if (result == null) focus.requestFocus() }
 
     fun run(q: String) {
-        if (q.isBlank()) return
-        query = q
+        val words = q.trim()
+        if (words.isEmpty()) return
+        query = words
+        asked = words
+        typing = false
         loading = true
         failed = false
+        moreFailed = false
         keyboard.clearFocus()
+        Store.addSearch(words)
         job?.cancel() // a slow older search must not replace this one
         job = scope.launch {
-            val r = try { Repo.search(q) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { null }
+            val r = try { Repo.search(words, filter) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { null }
             failed = r == null
             result = r
             loading = false
         }
     }
 
+    // suggestions while you type, once you stop for a moment
+    LaunchedEffect(query, typing) {
+        if (!typing || query.isBlank()) { suggestions = emptyList(); return@LaunchedEffect }
+        kotlinx.coroutines.delay(250)
+        suggestions = try { Repo.suggestions(query.trim()) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { emptyList() }
+    }
+
     Column(Modifier.fillMaxSize().background(G.bg).swallowTouches()) {
         Row(Modifier.statusBarsPadding().fillMaxWidth().padding(horizontal = 6.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             IconBtn(Ic.BACK, "رجوع") { AppState.searchOpen.value = false }
-            Box(Modifier.weight(1f).height(42.dp).clip(RoundedCornerShape(21.dp)).background(G.surface2).padding(horizontal = 16.dp), contentAlignment = Alignment.CenterStart) {
-                if (query.isEmpty()) Text("ابحث في مُشاهَد", style = G.t(14, color = G.muted))
-                BasicTextField(
-                    value = query, onValueChange = { query = it }, singleLine = true,
-                    textStyle = G.t(14), cursorBrush = SolidColor(G.accent),
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                    keyboardActions = KeyboardActions(onSearch = { run(query) }),
-                    modifier = Modifier.fillMaxWidth().focusRequester(focus)
-                )
+            Row(
+                Modifier.weight(1f).height(42.dp).clip(RoundedCornerShape(21.dp)).background(G.surface2).padding(start = 16.dp, end = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                    if (query.isEmpty()) Text("ابحث في مُشاهَد", style = G.t(14, color = G.muted))
+                    BasicTextField(
+                        value = query, onValueChange = { if (it != query) { query = it; typing = true } }, singleLine = true,
+                        textStyle = G.t(14), cursorBrush = SolidColor(G.accent),
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                        keyboardActions = KeyboardActions(onSearch = { run(query) }),
+                        modifier = Modifier.fillMaxWidth().focusRequester(focus)
+                    )
+                }
+                if (query.isNotEmpty()) IconBtn(Ic.CLOSE, "امسح", G.muted, 34.dp, 17.dp) { query = ""; typing = true; focus.requestFocus() }
             }
             IconBtn(Ic.SEARCH, "بحث") { run(query) }
         }
         val r = result
+        if (typing) {
+            LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(start = 6.dp, end = 6.dp, bottom = 24.dp)) {
+                if (query.isBlank()) {
+                    items(Store.searches.toList(), key = { "q:" + it }) { t ->
+                        SearchLine(Ic.HISTORY, t, onRemove = { Store.removeSearch(t) }) { run(t) }
+                    }
+                    if (Store.searches.isNotEmpty()) item(key = "clear") {
+                        Text("امسح سجل البحث", style = G.t(13, FontWeight.Medium, G.muted, 1.2f),
+                            modifier = Modifier.clip(RoundedCornerShape(12.dp)).clickable { Store.clearSearches() }.padding(horizontal = 10.dp, vertical = 12.dp))
+                    }
+                } else {
+                    val before = Store.searches.filter { it.startsWith(query.trim(), ignoreCase = true) }.take(3)
+                    items(before, key = { "q:" + it }) { t -> SearchLine(Ic.HISTORY, t, onRemove = { Store.removeSearch(t) }) { run(t) } }
+                    items(suggestions.filter { it !in before }, key = { "s:" + it }) { t -> SearchLine(Ic.SEARCH, t) { run(t) } }
+                }
+            }
+            return@Column
+        }
+        if (asked.isNotBlank()) LazyRow(contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(SEARCH_FILTERS) { (id, label) -> TabChip(label, filter == id) { if (filter != id) { filter = id; run(asked) } } }
+        }
         when {
             loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = G.accent) }
             failed -> Column(Modifier.fillMaxSize().padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                 Text("معرفناش ندوّر دلوقتي. اتأكد من النت.", style = G.t(15, FontWeight.Medium))
                 Spacer(Modifier.height(14.dp))
                 Text("جرّب تاني", style = G.t(14, FontWeight.Medium, G.accentInk, 1.2f),
-                    modifier = Modifier.clip(RoundedCornerShape(18.dp)).background(G.accent).clickable { run(query) }.padding(horizontal = 20.dp, vertical = 9.dp))
+                    modifier = Modifier.clip(RoundedCornerShape(18.dp)).background(G.accent).clickable { run(asked) }.padding(horizontal = 20.dp, vertical = 9.dp))
             }
-            r != null && r.channels.isEmpty() && r.videos.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            r == null -> { }
+            r.channels.isEmpty() && r.videos.isEmpty() && r.playlists.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Text("مفيش نتايج", style = G.t(15, color = G.muted))
             }
-            r == null -> {
-                val recent = Store.history.take(8).map { it.title }
-                LazyColumn(contentPadding = PaddingValues(horizontal = 6.dp)) {
-                    items(recent) { t ->
-                        Row(Modifier.fillMaxWidth().clickable { run(t) }.padding(horizontal = 10.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Ic.of(Ic.HISTORY), null, tint = G.muted, modifier = Modifier.size(20.dp))
-                            Spacer(Modifier.width(14.dp))
-                            Text(t, style = G.t(14), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            else -> androidx.compose.runtime.key(asked, filter) {
+                val list = androidx.compose.foundation.lazy.rememberLazyListState()
+                val nearEnd by remember {
+                    androidx.compose.runtime.derivedStateOf {
+                        val i = list.layoutInfo
+                        (i.visibleItemsInfo.lastOrNull()?.index ?: 0) >= i.totalItemsCount - 5
+                    }
+                }
+                // more results as you get near the end
+                LaunchedEffect(nearEnd, r.next, moreTry) {
+                    val page = r.next ?: return@LaunchedEffect
+                    if (!nearEnd || moreFailed) return@LaunchedEffect
+                    try {
+                        val m = Repo.search(asked, filter, page)
+                        val videos = (r.videos + m.videos).distinctBy { it.url }
+                        val channels = (r.channels + m.channels).distinctBy { it.url }
+                        val lists = (r.playlists + m.playlists).distinctBy { it.url }
+                        val grew = videos.size > r.videos.size || channels.size > r.channels.size || lists.size > r.playlists.size
+                        result = r.copy(videos = videos, channels = channels, playlists = lists, next = if (grew) m.next else null)
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        moreFailed = true
+                    }
+                }
+                LazyColumn(state = list, contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    if (r.suggestion.isNotBlank()) item(key = "fix") {
+                        Text(
+                            if (r.corrected) "دي نتايج «${r.suggestion}»" else "هل تقصد «${r.suggestion}»؟",
+                            style = G.t(14, FontWeight.Medium, if (r.corrected) G.muted else G.accent),
+                            modifier = Modifier.clickable(enabled = !r.corrected) { run(r.suggestion) }.padding(vertical = 4.dp)
+                        )
+                    }
+                    // in «الكل» a few channels and playlists are enough; they have their own chips
+                    val all = filter.isEmpty()
+                    items(if (all) r.channels.uniq().take(3) else r.channels.distinctBy { it.url }, key = { "c:" + it.url }) { ch -> ChannelResult(ch) }
+                    val vids = r.videos.uniq()
+                    items(vids.take(6), key = { "v:" + it.url }) { v -> RelatedRow(v) }
+                    items(r.playlists.distinctBy { it.url }.let { if (all) it.take(3) else it }, key = { "l:" + it.url }) { p -> PlaylistResult(p) }
+                    items(vids.drop(6), key = { "v:" + it.url }) { v -> RelatedRow(v) }
+                    if (r.next != null) item(key = "more") {
+                        Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
+                            if (moreFailed) Text("معرفناش نجيب الباقي. دوس وجرّب تاني", style = G.t(14, FontWeight.Medium, G.accent),
+                                modifier = Modifier.clickable { moreFailed = false; moreTry++ }.padding(8.dp))
+                            else CircularProgressIndicator(color = G.accent, modifier = Modifier.size(28.dp))
                         }
                     }
                 }
             }
-            else -> LazyColumn(contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                items(r.channels.uniq().take(3), key = { "c:" + it.url }) { ch -> ChannelResult(ch) }
-                items(r.videos.uniq(), key = { "v:" + it.url }) { v -> RelatedRow(v) }
-            }
+        }
+    }
+}
+
+/** One old search or suggestion. */
+@Composable
+private fun SearchLine(icon: String, text: String, onRemove: (() -> Unit)? = null, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(start = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(Ic.of(icon), null, tint = G.muted, modifier = Modifier.size(20.dp))
+        Spacer(Modifier.width(14.dp))
+        Text(text, style = G.t(15), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(vertical = 12.dp))
+        if (onRemove != null) IconBtn(Ic.CLOSE, "شيله من السجل", G.muted, 40.dp, 16.dp, onClick = onRemove)
+    }
+}
+
+@Composable
+private fun PlaylistResult(p: com.ali.mushahad.next.data.RemotePlaylist) {
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { openPlaylist(PlaylistRef(remote = p)) }) {
+        PlaylistCard("", "", p.thumb, p.count.toInt(), width = 160.dp) { openPlaylist(PlaylistRef(remote = p)) }
+        Column(Modifier.weight(1f).padding(start = 10.dp, top = 4.dp)) {
+            Text(p.name, style = G.t(13, FontWeight.SemiBold), maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(listOf("قايمة تشغيل", p.uploader).filter { it.isNotBlank() }.joinToString(" · "), style = G.t(11, color = G.muted), maxLines = 1)
         }
     }
 }
@@ -215,18 +319,20 @@ fun YouScreen() {
         // a fresh install: show how to bring things over from the old app (it's also in the settings)
         if (Store.subscriptions.isEmpty() && Store.history.isEmpty()) item { Box(Modifier.padding(top = 8.dp)) { ImportCard() } }
 
+        val unfinished = com.ali.mushahad.next.data.Resume.list().uniq()
+        if (unfinished.isNotEmpty()) {
+            item { Section("كمّل المشاهدة", 0) { AppState.libraryOpen.value = "resume" } }
+            item {
+                LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    items(unfinished.take(20), key = { "r:" + it.url }) { v -> SmallCard(v) }
+                }
+            }
+        }
         if (Store.history.isNotEmpty()) {
             item { Section("السجل", 0) { AppState.libraryOpen.value = "history" } }
             item {
                 LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    items(Store.history.toList().uniq().take(20), key = { "h:" + it.url }) { v ->
-                        Column(Modifier.width(150.dp).clickable { openVideo(v) }) {
-                            Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(12.dp))) { Img(v.thumb, Modifier.fillMaxSize()) }
-                            Spacer(Modifier.height(6.dp))
-                            Text(v.title, style = G.t(12, FontWeight.SemiBold), maxLines = 2, overflow = TextOverflow.Ellipsis)
-                            Text(v.channel, style = G.t(11, color = G.muted), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                    }
+                    items(Store.history.toList().uniq().take(20), key = { "h:" + it.url }) { v -> SmallCard(v) }
                 }
             }
         }
@@ -271,7 +377,63 @@ fun YouScreen() {
     }
 }
 
-/** «استيراد من مُشاهَد القديم»: brings subscriptions and history over from the old app's backup file. */
+/** A video in one of the sideways rows of «أنت». */
+@Composable
+private fun SmallCard(v: Vid) {
+    Column(Modifier.width(150.dp).clickable { openVideo(v) }) {
+        Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(12.dp))) {
+            Img(v.thumb, Modifier.fillMaxSize())
+            WatchedBar(v.url)
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(v.title, style = G.t(12, FontWeight.SemiBold), maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Text(v.channel, style = G.t(11, color = G.muted), maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+/** «نسخة احتياطية»: saves everything in one file, wherever you choose (the phone, Google Drive…). */
+@Composable
+private fun BackupCard() {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var busy by remember { mutableStateOf(false) }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri != null) {
+            busy = true
+            scope.launch {
+                try {
+                    com.ali.mushahad.next.data.Backup.export(context, uri)
+                    Toast.makeText(context, "اتحفظت النسخة الاحتياطية", Toast.LENGTH_LONG).show()
+                } catch (e: Exception) {
+                    Toast.makeText(context, "معرفناش نحفظ النسخة: ${e.message}", Toast.LENGTH_LONG).show()
+                }
+                busy = false
+            }
+        }
+    }
+    Column(Modifier.padding(horizontal = 12.dp).fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(G.surface).padding(16.dp)) {
+        Text("نسخة احتياطية", style = G.t(15, FontWeight.Bold))
+        Spacer(Modifier.height(4.dp))
+        Text(
+            "ملف واحد فيه اشتراكاتك وقوايمك وسجلك وإعجاباتك وإعداداتك (من غير الفيديوهات المتنزّلة). احفظه برّه الموبايل، زي جوجل درايف، علشان ترجّعه لو غيّرت الموبايل.",
+            style = G.t(13, color = G.text2)
+        )
+        Spacer(Modifier.height(10.dp))
+        Text(
+            if (busy) "بنحفظ…" else "احفظ نسخة",
+            style = G.t(13, FontWeight.Bold, G.accentInk, 1.2f),
+            modifier = Modifier.clip(RoundedCornerShape(18.dp)).background(G.accent)
+                .clickable(enabled = !busy) {
+                    try { picker.launch(com.ali.mushahad.next.data.Backup.fileName()) } catch (_: android.content.ActivityNotFoundException) {
+                        Toast.makeText(context, "مفيش تطبيق ملفات على الجهاز ده", Toast.LENGTH_LONG).show()
+                    }
+                }
+                .padding(horizontal = 18.dp, vertical = 9.dp)
+        )
+    }
+}
+
+/** «استرجاع أو استيراد»: a backup of this app, or subscriptions and history from the old app's backup file. */
 @Composable
 private fun ImportCard() {
     val context = LocalContext.current
@@ -283,7 +445,7 @@ private fun ImportCard() {
             scope.launch {
                 try {
                     val r = Repo.importFile(context, uri)
-                    Toast.makeText(context, "تم: ${r.subscriptions} قناة و ${r.history} فيديو من السجل", Toast.LENGTH_LONG).show()
+                    Toast.makeText(context, "تم: ${r.subscriptions} قناة و ${r.history} فيديو من السجل" + if (r.playlists > 0) " و ${r.playlists} قايمة" else "", Toast.LENGTH_LONG).show()
                     AppState.homeLoaded.value = false
                 } catch (e: Exception) {
                     Toast.makeText(context, "الملف ده مش مناسب: ${e.message}", Toast.LENGTH_LONG).show()
@@ -293,10 +455,10 @@ private fun ImportCard() {
         }
     }
     Column(Modifier.padding(horizontal = 12.dp).fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(G.accentSoft).padding(16.dp)) {
-        Text("استيراد من مُشاهَد القديم", style = G.t(15, FontWeight.Bold))
+        Text("استرجاع نسخة أو استيراد من القديم", style = G.t(15, FontWeight.Bold))
         Spacer(Modifier.height(4.dp))
         Text(
-            "في مُشاهَد القديم: الإعدادات ← النسخ الاحتياطي والاستعادة ← تصدير قاعدة البيانات. وبعدين اختار الملف هنا، وهيتنقل اشتراكاتك وسجلك.",
+            "اختار ملف نسخة احتياطية من التطبيق ده، وهتتضاف على اللي عندك من غير ما تمسح حاجة. أو من مُشاهَد القديم: الإعدادات ← النسخ الاحتياطي والاستعادة ← تصدير قاعدة البيانات. وبعدين اختار الملف هنا.",
             style = G.t(13, color = G.text2)
         )
         Spacer(Modifier.height(10.dp))
@@ -332,6 +494,7 @@ fun LibraryListScreen(kind: String) {
     val (title, list) = when (kind) {
         "liked" -> "فيديوهات أعجبتك" to Store.likedVideos()
         "saved" -> "المحفوظة" to Store.saved.toList()
+        "resume" -> "كمّل المشاهدة" to com.ali.mushahad.next.data.Resume.list()
         else -> "السجل" to Store.history.toList()
     }
     val vids = list.uniq()
@@ -340,7 +503,7 @@ fun LibraryListScreen(kind: String) {
         if (vids.isEmpty()) {
             Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                 Text(
-                    when (kind) { "liked" -> "لسه معجبتش بأي فيديو"; "saved" -> "مفيش فيديوهات محفوظة"; else -> "السجل فاضي" },
+                    when (kind) { "liked" -> "لسه معجبتش بأي فيديو"; "saved" -> "مفيش فيديوهات محفوظة"; "resume" -> "مفيش فيديوهات واقف في نصها"; else -> "السجل فاضي" },
                     style = G.t(15, FontWeight.Medium, color = G.muted)
                 )
             }
@@ -370,6 +533,7 @@ fun SettingsScreen() {
             item { Section("التشغيل", 0) }
             item { SettingSwitch("التشغيل في الخلفية", "الصوت يكمّل لما تقفل الشاشة أو تفتح تطبيق تاني، والتحكم من الإشعارات", Store.backgroundPlay.value) { Store.setBackgroundPlay(context, it) } }
             item { SettingSwitch("صورة جوه صورة", "لما تخرج من التطبيق والفيديو شغال، يفضل في شباك صغير فوق أي حاجة", Store.pip.value) { Store.setPip(context, it) } }
+            item { SettingSwitch("يكمّل من مكان ما وقفت", "الفيديو اللي مخلّصتوش يبدأ من آخر ثانية شفتها (مش الأغاني)", com.ali.mushahad.next.data.Resume.on.value) { com.ali.mushahad.next.data.Resume.setOn(context, it) } }
             item { SettingSwitch("تشغيل تلقائي", "لما الفيديو يخلص، اللي بعده يشتغل لوحده", Store.autoplay.value) { Store.setAutoplay(context, it) } }
             item { SettingSwitch("المعاينة التلقائية على الواي فاي بس", "علشان متصرفش من باقة الموبايل", Store.previewOnWifiOnly.value) { Store.setPreviewOnWifiOnly(context, it) } }
             item { Section("اللغة", 0) }
@@ -394,6 +558,8 @@ fun SettingsScreen() {
                 }
             }
             item { Section("بياناتك", 0) }
+            item { BackupCard() }
+            item { Spacer(Modifier.height(12.dp)) }
             item { ImportCard() }
         }
     }
@@ -429,9 +595,10 @@ fun ItemSheet() {
         ) {
             Box(Modifier.align(Alignment.CenterHorizontally).width(36.dp).height(4.dp).clip(RoundedCornerShape(2.dp)).background(G.muted))
             Spacer(Modifier.height(8.dp))
-            val rows = listOf(
+            val rows = listOfNotNull(
                 Triple(Ic.PLAY, "تشغيل") { openVideo(v) },
                 Triple(Ic.SAVE, if (Store.isSaved(v.url)) "شيله من المحفوظة" else "حفظ") { Store.toggleSaved(v) },
+                if (com.ali.mushahad.next.data.Resume.has(v.url)) Triple(Ic.CLOSE, "شيله من «كمّل المشاهدة»") { com.ali.mushahad.next.data.Resume.forget(v.url) } else null,
                 Triple(Ic.PLAYLIST, "أضف لقايمة تشغيل") { AppState.addToPlaylist.value = v },
                 Triple(Ic.DOWNLOAD, if (com.ali.mushahad.next.data.Downloads.doneFor(v.url) != null) "متنزّل ✓ (افتح التنزيلات)" else "تنزيل") {
                     if (com.ali.mushahad.next.data.Downloads.doneFor(v.url) != null) AppState.openDownloads() else AppState.downloadFor.value = v

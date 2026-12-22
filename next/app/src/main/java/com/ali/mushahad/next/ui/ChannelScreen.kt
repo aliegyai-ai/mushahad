@@ -274,7 +274,7 @@ private fun Header(ch: Channel, p: Repo.ChannelPage?) {
 }
 
 @Composable
-private fun TabChip(label: String, active: Boolean, onClick: () -> Unit) {
+fun TabChip(label: String, active: Boolean, onClick: () -> Unit) {
     val bg by animateColorAsState(if (active) G.accent else G.surface2, tween(200), label = "chip")
     Text(
         label,

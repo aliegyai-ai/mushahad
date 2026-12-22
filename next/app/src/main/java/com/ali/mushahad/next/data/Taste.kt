@@ -25,8 +25,7 @@ object Taste {
     fun init(context: Context) {
         file = File(context.filesDir, "taste.json")
         try {
-            if (file.exists()) {
-                val o = JSONObject(file.readText())
+            SafeFile.read(file) { JSONObject(it) }?.let { o ->
                 o.optJSONObject("ch")?.let { c -> c.keys().forEach { k -> channel[k] = c.optDouble(k) } }
                 o.optJSONArray("seeds")?.let { a ->
                     for (i in 0 until a.length()) {
@@ -45,13 +44,32 @@ object Taste {
     @Synchronized
     private fun save() {
         try {
-            val o = JSONObject()
-                .put("ch", JSONObject().apply { channel.forEach { (k, v) -> put(k, v) } })
-                .put("seeds", JSONArray().apply { seeds.forEach { (v, w) -> put(JSONObject().put("v", v.toJson()).put("w", w)) } })
-                .put("hidden", JSONArray(hidden.toList().takeLast(2000)))
-                .put("decay", lastDecay).put("seen", lastHomeSeen)
-            File(file.parentFile, "taste.json.tmp").apply { writeText(o.toString()) }.renameTo(file)
+            SafeFile.write(file, toJson().toString())
         } catch (_: Exception) { }
+    }
+
+    @Synchronized
+    fun toJson(): JSONObject = JSONObject()
+        .put("ch", JSONObject().apply { channel.forEach { (k, v) -> put(k, v) } })
+        .put("seeds", JSONArray().apply { seeds.forEach { (v, w) -> put(JSONObject().put("v", v.toJson()).put("w", w)) } })
+        .put("hidden", JSONArray(hidden.toList().takeLast(2000)))
+        .put("decay", lastDecay).put("seen", lastHomeSeen)
+
+    /** Adds what a backup had learned; what this phone knows already stays as it is. */
+    @Synchronized
+    fun merge(o: JSONObject) {
+        o.optJSONObject("ch")?.let { c -> c.keys().forEach { k -> if (k !in channel) channel[k] = c.optDouble(k, 0.0) } }
+        o.optJSONArray("seeds")?.let { a ->
+            for (i in 0 until a.length()) {
+                val s = a.optJSONObject(i) ?: continue
+                val v = Vid.fromJson(s.optJSONObject("v") ?: continue)
+                if (v.url.isNotBlank() && seeds.none { it.first.url == v.url }) seeds.add(v to s.optDouble("w", 1.0))
+            }
+            seeds.sortByDescending { it.second }
+            while (seeds.size > 60) seeds.removeAt(seeds.size - 1)
+        }
+        o.optJSONArray("hidden")?.let { a -> for (i in 0 until a.length()) hidden.add(a.optString(i)) }
+        save()
     }
 
     /** Older signals count a little less every day (2% per day), so your taste can change. */

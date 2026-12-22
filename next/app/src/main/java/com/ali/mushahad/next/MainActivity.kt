@@ -39,6 +39,7 @@ class MainActivity : ComponentActivity() {
             override fun onIsPlayingChanged(isPlaying: Boolean) { updateAwake() }
         }
         listOf(Players.main(this), Players.shorts(this), Players.shorts2(this)).forEach { it.addListener(awake) }
+        com.ali.mushahad.next.data.Resume.tv = com.ali.mushahad.next.ui.isTv(this)
         enableEdgeToEdge()
         setContent {
             MushahadTheme {

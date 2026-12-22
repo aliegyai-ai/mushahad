@@ -90,6 +90,10 @@ object AppState {
     val searchQuery = mutableStateOf("")
     val searchResult = mutableStateOf<com.ali.mushahad.next.data.Repo.SearchResult?>(null)
 
+    /** What [searchResult] is for: the words, and "" / "videos" / "channels" / "playlists". */
+    val searchedFor = mutableStateOf("")
+    val searchFilter = mutableStateOf("")
+
     /** «الاشتراكات» videos and when they were fetched. */
     val subsFeed = mutableStateOf<List<Vid>?>(null)
     var subsFeedAt = 0L
@@ -98,6 +102,8 @@ object AppState {
     fun openSearch() {
         searchQuery.value = ""
         searchResult.value = null
+        searchedFor.value = ""
+        searchFilter.value = ""
         searchOpen.value = true
     }
 

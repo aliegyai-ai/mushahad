@@ -74,15 +74,45 @@ object Repo {
         Comments(-1, p.items.filterIsInstance<CommentsInfoItem>().map(::toComment), p.nextPage)
     }
 
-    data class SearchResult(val videos: List<Vid>, val channels: List<Channel>)
+    data class SearchResult(
+        val videos: List<Vid>, val channels: List<Channel>, val playlists: List<RemotePlaylist> = emptyList(),
+        /** The next page of results, null = that was all. */
+        val next: org.schabi.newpipe.extractor.Page? = null,
+        /** «هل تقصد …»; when [corrected], YouTube already searched for it instead. */
+        val suggestion: String = "", val corrected: Boolean = false
+    )
 
-    suspend fun search(query: String): SearchResult = withContext(Dispatchers.IO) {
-        val handler = yt.searchQHFactory.fromQuery(query, emptyList(), "")
-        val items = SearchInfo.getInfo(yt, handler).relatedItems
+    /** [filter]: "" (everything), "videos", "channels" or "playlists". [page] = the one after what you have. */
+    suspend fun search(query: String, filter: String = "", page: org.schabi.newpipe.extractor.Page? = null): SearchResult = withContext(Dispatchers.IO) {
+        val handler = yt.searchQHFactory.fromQuery(query, if (filter.isEmpty()) emptyList() else listOf(filter), "")
+        val items: List<org.schabi.newpipe.extractor.InfoItem>
+        val next: org.schabi.newpipe.extractor.Page?
+        var suggestion = ""
+        var corrected = false
+        if (page == null) {
+            val info = SearchInfo.getInfo(yt, handler)
+            items = info.relatedItems
+            next = info.nextPage
+            suggestion = info.searchSuggestion ?: ""
+            corrected = info.isCorrectedSearch
+        } else {
+            val more = SearchInfo.getMoreItems(yt, handler, page)
+            items = more.items
+            next = more.nextPage
+        }
         SearchResult(
             items.filterIsInstance<StreamInfoItem>().map { Vid.from(it) }.filter(::isClean),
-            items.filterIsInstance<ChannelInfoItem>().map { Channel.from(it) }
+            items.filterIsInstance<ChannelInfoItem>().map { Channel.from(it) },
+            items.filterIsInstance<org.schabi.newpipe.extractor.playlist.PlaylistInfoItem>()
+                .map { RemotePlaylist(it.url, it.name ?: "", Vid.best(it.thumbnails), it.streamCount, it.uploaderName ?: "") }
+                .filter { Filters.isClean(it.name, it.uploader) },
+            next?.takeIf { org.schabi.newpipe.extractor.Page.isValid(it) }, suggestion, corrected
         )
+    }
+
+    /** What YouTube would complete [query] with, while you type. */
+    suspend fun suggestions(query: String): List<String> = withContext(Dispatchers.IO) {
+        yt.suggestionExtractor.suggestionList(query).filter { Filters.isClean(it, "") }.distinct().take(12)
     }
 
     /** Live streams right now (searches a few live-related words and keeps the live ones). */
@@ -481,7 +511,7 @@ object Repo {
     // Import from the old app (NewPipe backup .zip or subscriptions .json)
     // ------------------------------------------------------------------------------------
 
-    data class ImportResult(val subscriptions: Int, val history: Int)
+    data class ImportResult(val subscriptions: Int, val history: Int, val playlists: Int = 0)
 
     suspend fun importFile(context: Context, uri: Uri): ImportResult = withContext(Dispatchers.IO) {
         val bytes = context.contentResolver.openInputStream(uri)!!.use { it.readBytes() }
@@ -489,6 +519,7 @@ object Repo {
             importBackupZip(context, bytes)
         } else {
             val json = JSONObject(String(bytes))
+            if (Backup.isBackup(json)) return@withContext Backup.restore(context, json)
             val arr = json.getJSONArray("subscriptions")
             val channels = (0 until arr.length()).map { arr.getJSONObject(it) }
                 .filter { it.optInt("service_id", 0) == 0 }

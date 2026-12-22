@@ -6,6 +6,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -79,6 +81,17 @@ fun BoxScope.DurationBadge(seconds: Long, live: Boolean, music: Boolean = false)
             .background(if (live) G.red else Color(0x99000000), RoundedCornerShape(12.dp))
             .padding(horizontal = 7.dp, vertical = 2.dp)
     )
+}
+
+/** The red line at the bottom of a video's picture: how far you got in it. */
+@Composable
+fun BoxScope.WatchedBar(url: String) {
+    val f = com.ali.mushahad.next.data.Resume.fraction(url)
+    if (f <= 0f) return
+    Box(
+        Modifier.align(androidx.compose.ui.AbsoluteAlignment.BottomLeft).fillMaxWidth().height(4.dp).background(Color(0x99808080)),
+        contentAlignment = androidx.compose.ui.AbsoluteAlignment.CenterLeft
+    ) { Box(Modifier.fillMaxWidth(f).height(4.dp).background(G.red)) }
 }
 
 fun fmtDuration(s: Long): String {

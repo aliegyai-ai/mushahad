@@ -148,6 +148,7 @@ object Players {
         lastInfo = null
         upNext.value = null
         mainError.value = null
+        resumedFrom.value = null
     }
 
     /** ▶ on a video that failed (or never loaded): get it again, from where it was. */
@@ -191,7 +192,7 @@ object Players {
 
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 // one sound at a time: a home preview with its sound on gives way
-                if (!isPlaying) return
+                if (!isPlaying) { noteResume(); com.ali.mushahad.next.data.Resume.save(); return }
                 previewPlayer?.let { if (it.volume > 0f) it.pause() }
                 listOfNotNull(shortsPlayer, shortsPlayer2).forEach { it.pause() }
             }
@@ -309,9 +310,10 @@ object Players {
     /** If the video hasn't started after 12 s (stuck loading), switch to a simpler stream. */
     private fun startWatchdog(p: ExoPlayer) {
         val token = ++watchToken
+        val from = p.currentPosition // not 0 when it carries on from where you stopped
         handler.postDelayed({
             if (token == watchToken && p.playWhenReady && p.playbackState == Player.STATE_BUFFERING &&
-                p.currentPosition < 500
+                p.currentPosition - from < 500
             ) fallBack(p)
         }, 12_000)
     }
@@ -417,10 +419,38 @@ object Players {
             trackMax = maxOf(trackMax, p.currentPosition)
             if (p.duration > 0) trackDur = p.duration
         }
+        if (p != null && loadedUrl == v.url) {
+            if (ended) com.ali.mushahad.next.data.Resume.forget(v.url) else { noteResume(); com.ali.mushahad.next.data.Resume.save() }
+        }
         val dur = if (trackDur > 0) trackDur else v.duration * 1000
         val frac = if (ended) 1.0 else if (dur > 0) trackMax.toDouble() / dur else 0.0
         com.ali.mushahad.next.data.Taste.watched(v, trackMax / 1000, frac)
         trackVid = null
+    }
+
+    /** Remembers where you are in the video. */
+    private fun noteResume() {
+        val v = trackVid ?: return
+        val p = mainPlayer ?: return
+        if (loadedUrl == v.url && p.duration > 0) com.ali.mushahad.next.data.Resume.note(v, p.currentPosition, p.duration)
+    }
+
+    /** Set when a video carried on from where you stopped, for the «من الأول» button. */
+    val resumedFrom = mutableStateOf<Long?>(null)
+
+    fun fromStart() {
+        resumedFrom.value = null
+        loadedUrl?.let { com.ali.mushahad.next.data.Resume.forget(it) }
+        mainPlayer?.let { it.seekTo(0); it.play() }
+    }
+
+    /** The second to start [vid] from: what was asked for ([startAt]), else where you stopped last time. */
+    private fun startPoint(vid: Vid): Long {
+        val asked = startAt?.takeIf { it.first == vid.url }?.second ?: 0L
+        startAt = null
+        val stopped = if (asked > 0 || vid.isLive) 0L else com.ali.mushahad.next.data.Resume.at(vid.url)
+        resumedFrom.value = stopped.takeIf { it > 0 }
+        return maxOf(asked, stopped)
     }
 
     private val tracker = object : Runnable {
@@ -429,6 +459,7 @@ object Players {
                 if (trackVid != null) {
                     trackMax = maxOf(trackMax, p.currentPosition)
                     if (p.duration > 0) trackDur = p.duration
+                    if (p.isPlaying) noteResume()
                 }
             }
             handler.postDelayed(this, 5000)
@@ -485,7 +516,7 @@ object Players {
         pauseAllExcept(player)
         nowPlaying.value = vid
         loadedUrl = vid.url
-        player.setMediaSource(src)
+        player.setMediaSource(src, startPoint(vid))
         player.prepare()
         player.playWhenReady = true
         return true
@@ -494,7 +525,7 @@ object Players {
     /** Is what's playing now a download (so quality/fallback don't apply)? */
     fun playingOffline() = playing != null
 
-    /** Video link + where to start it, for the next [playMain] of that same video (used once). */
+    /** Video link + where to start it, for the next time that same video is loaded (used once). */
     var startAt: Pair<String, Long>? = null
 
     fun playMain(context: Context, vid: Vid, info: StreamInfo) {
@@ -527,9 +558,7 @@ object Players {
         pauseAllExcept(player)
         nowPlaying.value = vid
         loadedUrl = vid.url
-        // opened from the home page's floating card: carry on from the second it was at
-        val start = startAt?.takeIf { it.first == vid.url }?.second ?: 0L
-        startAt = null
+        val start = startPoint(vid)
         if (start > 0) player.setMediaSource(source, start) else player.setMediaSource(source)
         player.prepare()
         player.playWhenReady = true

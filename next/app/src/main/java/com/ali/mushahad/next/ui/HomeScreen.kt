@@ -436,8 +436,9 @@ fun HomeScreen() {
                         previewReady = false
                     },
                     onOpen = {
-                        // the watch page picks up from this second
-                        Players.startAt = p.url to previewPlayer.currentPosition
+                        // the watch page picks up from this second (unless you had got further before)
+                        val at = previewPlayer.currentPosition
+                        Players.startAt = if (at > com.ali.mushahad.next.data.Resume.at(p.url)) p.url to at else null
                         pinned = null
                         muted = true
                         previewPlayer.volume = 0f
@@ -526,6 +527,7 @@ fun VideoCard(
                 }
             }
             DurationBadge(vid.duration, vid.isLive, music)
+            WatchedBar(vid.url)
         }
         Column(Modifier.padding(start = 16.dp, end = 4.dp, top = 12.dp, bottom = 6.dp)) {
             Text(
@@ -576,6 +578,7 @@ fun VideoShelf(title: String, vids: List<Vid>) {
                     Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(12.dp))) {
                         Img(v.thumb, Modifier.fillMaxSize())
                         DurationBadge(v.duration, v.isLive)
+                        WatchedBar(v.url)
                     }
                     Row(Modifier.padding(top = 10.dp, bottom = 4.dp), verticalAlignment = Alignment.Top) {
                         Column(Modifier.weight(1f).padding(end = 4.dp)) {

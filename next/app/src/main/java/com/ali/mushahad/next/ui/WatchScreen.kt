@@ -103,6 +103,7 @@ fun WatchScreen(landscape: Boolean) {
             Box(Modifier.fillMaxSize().background(Color.Black)) {
                 PlayerSurface(player, Modifier.fillMaxSize())
                 PlayerControls(player, landscape = true, onMinimize = { AppState.watchOpen.value = false }, modifier = Modifier.fillMaxSize())
+                ResumedChip()
             }
             return@Box
         }
@@ -117,6 +118,7 @@ fun WatchScreen(landscape: Boolean) {
                     CircularProgressIndicator(color = G.accent, modifier = Modifier.align(Alignment.Center).size(40.dp))
                 }
                 PlayerControls(player, landscape = false, onMinimize = { AppState.watchOpen.value = false }, modifier = Modifier.fillMaxSize())
+                ResumedChip()
             }
             Box(Modifier.weight(1f).fillMaxWidth()) {
             LazyColumn(contentPadding = PaddingValues(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -481,6 +483,26 @@ private fun MenuRow(path: String, label: String, filled: Boolean = false, highli
     }
 }
 
+/** «بنكمّل من 12:34 · من الأول», for a few seconds after a video carries on from where you stopped. */
+@Composable
+private fun androidx.compose.foundation.layout.BoxScope.ResumedChip() {
+    val from = Players.resumedFrom.value ?: return
+    LaunchedEffect(from, Players.loadedUrl) {
+        kotlinx.coroutines.delay(8000)
+        Players.resumedFrom.value = null
+    }
+    if (Players.loadedUrl == null) return
+    Row(
+        Modifier.align(Alignment.TopCenter).padding(top = 56.dp).clip(RoundedCornerShape(18.dp)).background(Color(0xCC000000))
+            .clickable { Players.fromStart() }.padding(horizontal = 14.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text("بنكمّل من ${fmtDuration(from / 1000)}", style = G.t(13, color = Color.White, line = 1.2f))
+        Spacer(Modifier.width(12.dp))
+        Text("من الأول", style = G.t(13, FontWeight.Bold, G.accent, 1.2f))
+    }
+}
+
 /** The little dots over the comments card; the current one is a longer pill. */
 @Composable
 private fun PagerDots(count: Int, current: Int) {
@@ -500,6 +522,7 @@ fun RelatedRow(v: Vid, onClick: () -> Unit = { openVideo(v) }) {
         Box(Modifier.width(160.dp).aspectRatio(16f / 9f).clip(RoundedCornerShape(12.dp))) {
             Img(v.thumb, Modifier.fillMaxSize())
             DurationBadge(v.duration, v.isLive)
+            WatchedBar(v.url)
         }
         Column(Modifier.weight(1f).padding(start = 10.dp)) {
             Text(v.title, style = G.t(13, FontWeight.SemiBold), maxLines = 2, overflow = TextOverflow.Ellipsis)

@@ -32,6 +32,7 @@ class App : Application(), SingletonImageLoader.Factory {
         com.ali.mushahad.next.data.Downloads.init(this)
         com.ali.mushahad.next.data.Taste.init(this)
         com.ali.mushahad.next.data.TitleFix.init(this)
+        com.ali.mushahad.next.data.Resume.init(this)
     }
 
     override fun newImageLoader(context: PlatformContext): ImageLoader =

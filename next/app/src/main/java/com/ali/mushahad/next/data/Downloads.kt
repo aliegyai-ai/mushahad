@@ -79,8 +79,7 @@ object Downloads {
         dir = File(context.getExternalFilesDir(null) ?: context.filesDir, "downloads").apply { mkdirs() }
         file = File(context.filesDir, "downloads.json")
         try {
-            if (file.exists()) {
-                val a = JSONArray(file.readText())
+            SafeFile.read(file) { JSONArray(it) }?.let { a ->
                 list.addAll((0 until a.length()).map { Download.fromJson(a.getJSONObject(it)) })
             }
         } catch (_: Exception) { }
@@ -89,7 +88,7 @@ object Downloads {
     private fun save() {
         try {
             val a = JSONArray().apply { list.forEach { put(it.toJson()) } }
-            File(file.parentFile, "downloads.json.tmp").apply { writeText(a.toString()) }.renameTo(file)
+            SafeFile.write(file, a.toString())
         } catch (_: Exception) { }
     }
 

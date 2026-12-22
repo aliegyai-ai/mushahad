@@ -178,6 +178,7 @@ fun DownloadsScreen() {
                             }
                         }
                         DurationBadge(d.vid.duration, false)
+                        WatchedBar(d.vid.url)
                     }
                     Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
                         Text(d.vid.title, style = G.t(13, FontWeight.SemiBold), maxLines = 2, overflow = TextOverflow.Ellipsis)

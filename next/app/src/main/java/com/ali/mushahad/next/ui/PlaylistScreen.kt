@@ -160,6 +160,7 @@ fun PlaylistScreen(ref: PlaylistRef) {
                     Box(Modifier.width(132.dp).aspectRatio(16f / 9f).clip(RoundedCornerShape(10.dp))) {
                         Img(v.thumb, Modifier.fillMaxSize())
                         DurationBadge(v.duration, v.isLive)
+                        WatchedBar(v.url)
                     }
                     Column(Modifier.weight(1f).padding(start = 10.dp)) {
                         Text(v.title, style = G.t(13, FontWeight.SemiBold), maxLines = 2, overflow = TextOverflow.Ellipsis)
